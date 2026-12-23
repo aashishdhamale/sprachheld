@@ -8,7 +8,7 @@ import {
   conversations,
   CONTENT_STATS,
 } from '../content/index.js'
-import { dueCount } from '../engine/srs.js'
+import { dueReview } from '../engine/planner.js'
 import { weakTags, weakSkills, ratingOf } from '../engine/adaptive.js'
 import { currentLevel } from '../engine/adaptive.js'
 import { lessonsByLevel } from '../content/index.js'
@@ -16,8 +16,8 @@ import { Section, Pill, Bar } from '../ui/primitives.jsx'
 
 export default function Practice() {
   const { state } = useProgress()
-  const due = dueCount(state.srs)
-  const level = currentLevel(lessonsByLevel, state.lessons)
+  const due = dueReview(state).length
+  const level = currentLevel(lessonsByLevel, state.lessons, state.profile?.level)
   const weakT = weakTags(state.tagStats, { limit: 4 })
   const weakS = weakSkills(state.skills, { limit: 3 })
 

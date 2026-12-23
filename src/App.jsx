@@ -2,8 +2,8 @@ import { Suspense, lazy, useEffect } from 'react'
 import { useRoute, useScrollTop, href } from './lib/router.js'
 import { useProgress } from './store/progress.jsx'
 import { useSync } from './store/sync.jsx'
-import { overview } from './engine/planner.js'
-import { dueCount } from './engine/srs.js'
+import { dueReview } from './engine/planner.js'
+import ErrorBoundary from './ui/ErrorBoundary.jsx'
 
 import Home from './pages/Home.jsx'
 import Learn from './pages/Learn.jsx'
@@ -11,8 +11,6 @@ import Lesson from './pages/Lesson.jsx'
 import Practice from './pages/Practice.jsx'
 import Articles from './pages/Articles.jsx'
 import Numbers from './pages/Numbers.jsx'
-import ExamHub from './pages/ExamHub.jsx'
-import ExamRun from './pages/ExamRun.jsx'
 import Builder from './pages/Builder.jsx'
 import Translate from './pages/Translate.jsx'
 import ListeningHub from './pages/ListeningHub.jsx'
@@ -28,6 +26,10 @@ import GrammarTopic from './pages/GrammarTopic.jsx'
 import Progress from './pages/Progress.jsx'
 import Settings from './pages/Settings.jsx'
 import Onboarding from './pages/Onboarding.jsx'
+
+// The exams bring their own large content file, so they load on demand.
+const ExamHub = lazy(() => import('./pages/ExamHub.jsx'))
+const ExamRun = lazy(() => import('./pages/ExamRun.jsx'))
 
 const TABS = [
   { path: '/', name: 'home', label: 'Home', icon: '🏠' },
@@ -53,14 +55,20 @@ export default function App() {
   if (!state.profile.onboarded) return <Onboarding />
 
   if (FULLSCREEN.has(route.name)) {
-    return <Page route={route} />
+    return (
+      <ErrorBoundary key={route.path}>
+        <Page route={route} />
+      </ErrorBoundary>
+    )
   }
 
   return (
     <div className="app">
       <TopBar route={route} />
       <main className={`main ${route.name === 'vocab' ? 'wide' : ''}`}>
-        <Page route={route} />
+        <ErrorBoundary key={route.path}>
+          <Page route={route} />
+        </ErrorBoundary>
       </main>
       <TabBar route={route} />
     </div>
@@ -85,9 +93,17 @@ function Page({ route }) {
     case 'numbers':
       return <Numbers />
     case 'exam':
-      return <ExamHub />
+      return (
+        <Suspense fallback={<Loading />}>
+          <ExamHub />
+        </Suspense>
+      )
     case 'examRun':
-      return <ExamRun id={params.id} query={route.query} />
+      return (
+        <Suspense fallback={<Loading />}>
+          <ExamRun id={params.id} query={route.query} />
+        </Suspense>
+      )
     case 'builder':
       return <Builder />
     case 'translate':
@@ -128,8 +144,7 @@ function Page({ route }) {
 function TopBar({ route }) {
   const { state } = useProgress()
   const sync = useSync()
-  const ov = overview(state)
-  const due = dueCount(state.srs)
+  const due = dueReview(state).length
 
   return (
     <header className="topbar">
@@ -213,6 +228,15 @@ function isActive(route, tab) {
   if (tab.name === 'practice')
     return ['practice', 'articles', 'numbers', 'exam', 'builder', 'translate', 'drillTag', 'drillSkill', 'review', 'listening', 'reading', 'readingOne'].includes(route.name)
   return route.name === tab.name
+}
+
+function Loading() {
+  return (
+    <div className="empty" role="status">
+      <span className="spinner" aria-hidden />
+      <p className="small dim">Einen Moment …</p>
+    </div>
+  )
 }
 
 function NotFound({ path }) {

@@ -8,16 +8,17 @@ import {
 } from '../content/index.js'
 import { useProgress } from '../store/progress.jsx'
 import { href } from '../lib/router.js'
-import { levelProgress, levelUnlocked } from '../engine/adaptive.js'
+import { currentLevel, levelProgress, levelUnlocked } from '../engine/adaptive.js'
 import { nextLesson } from '../engine/planner.js'
 import { Card, Bar, Pill } from '../ui/primitives.jsx'
 
 export default function Learn({ levelId }) {
   const { state } = useProgress()
   const [open, setOpen] = useState(() => levelId || null)
-  const next = nextLesson(state.lessons)
+  const next = nextLesson(state.lessons, state.profile?.level)
 
-  const activeLevel = open || levels.find((l) => levelProgress(lessonsByLevel[l.cefr] || [], state.lessons) < 1)?.id || 'a1'
+  const current = currentLevel(lessonsByLevel, state.lessons, state.profile?.level)
+  const activeLevel = open ?? levels.find((l) => l.cefr === current)?.id
 
   return (
     <div className="stack-lg">
@@ -58,7 +59,7 @@ export default function Learn({ levelId }) {
       {levels.map((lv) => {
         const lessons = lessonsByLevel[lv.cefr] || []
         const pct = levelProgress(lessons, state.lessons)
-        const unlocked = levelUnlocked(lv.cefr, lessonsByLevel, state.lessons)
+        const unlocked = levelUnlocked(lv.cefr, lessonsByLevel, state.lessons, state.profile?.level)
         const isOpen = activeLevel === lv.id
         const done = lessons.filter((l) => state.lessons[l.id]?.status === 'done').length
 

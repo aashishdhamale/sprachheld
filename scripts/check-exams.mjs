@@ -18,7 +18,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { FORMATS, wordCount, hasGreetingAndClose, pointLooksCovered } from '../src/engine/exam.js'
+import { FORMATS, wordCount, hasGreetingAndClose, pointLooksCovered, partItems } from '../src/engine/exam.js'
 import { matchesAny } from '../src/lib/text.js'
 import { checkGerman } from '../src/engine/checker.js'
 
@@ -97,7 +97,11 @@ for (const ex of exams) {
 }
 
 function checkPart(p, part, w, sid, examId) {
-  const items = part.items || []
+  const items = partItems(part)
+  for (const g of part.groups || []) {
+    if (!g.items?.length) err(w, 'a group without items')
+    if (g.text) add(g.text.body, `${w} group text`)
+  }
   const itemIds = new Set()
   for (const it of items) {
     if (!it.id) err(w, 'item without id')
@@ -107,10 +111,16 @@ function checkPart(p, part, w, sid, examId) {
 
   if (sid === 'hoeren') {
     if (part.audio) checkAudio(part.audio, `${w} (part audio)`)
-    else for (const it of items) {
-      if (!it.audio?.length) err(w, `${it.id} has no audio`)
-      else checkAudio(it.audio, `${w} ${it.id}`)
-    }
+    else if (part.groups) {
+      part.groups.forEach((g, i) => {
+        if (!g.audio?.length) err(w, `group ${i + 1} has no audio`)
+        else checkAudio(g.audio, `${w} group ${i + 1}`)
+      })
+    } else
+      for (const it of items) {
+        if (!it.audio?.length) err(w, `${it.id} has no audio`)
+        else checkAudio(it.audio, `${w} ${it.id}`)
+      }
   }
 
   switch (p.type) {
@@ -131,11 +141,12 @@ function checkPart(p, part, w, sid, examId) {
       if (items.length !== p.count) err(w, `expected ${p.count} items, found ${items.length}`)
       for (const it of items) {
         if (typeof it.answer !== 'boolean') err(w, `${it.id} answer must be true/false`)
-        if (!it.statement) err(w, `${it.id} missing statement`)
+        if (!it.statement && !part.question) err(w, `${it.id} missing statement`)
         add(it.statement, `${w} ${it.id}`)
         if (it.text) add(it.text.body, `${w} ${it.id} text`)
       }
       for (const t of part.texts || []) add(t.body, `${w} text`)
+      if (part.text) add(part.text.body, `${w} text`)
       if (items.length && items.every((i) => i.answer === items[0].answer)) err(w, 'every answer is the same')
       break
     case 'ab':
@@ -168,6 +179,37 @@ function checkPart(p, part, w, sid, examId) {
       for (const c of part.choices || []) add(c.body, `${w} choice ${c.key}`)
       break
     }
+    case 'mixed': {
+      if (items.length !== p.count) err(w, `expected ${p.count} items, found ${items.length}`)
+      for (const g of part.groups || []) {
+        const kinds = (g.items || []).map((i) => i.kind).join('+')
+        if (kinds !== 'tf+mc') err(w, `each text needs a true/false then an a/b/c item (got ${kinds})`)
+      }
+      for (const it of items) {
+        if (it.kind === 'tf') {
+          if (typeof it.answer !== 'boolean') err(w, `${it.id} answer must be true/false`)
+          add(it.statement, `${w} ${it.id}`)
+        } else if (it.kind === 'mc') {
+          if (it.options?.length !== 3) err(w, `${it.id} needs 3 options`)
+          if (!Number.isInteger(it.answer) || it.answer < 0 || it.answer > 2) err(w, `${it.id} answer out of range`)
+          else answerSpread[examId][it.answer]++
+          add(it.question, `${w} ${it.id}`)
+        } else err(w, `${it.id} has unknown kind ${it.kind}`)
+      }
+      break
+    }
+    case 'who': {
+      if (items.length !== p.count) err(w, `expected ${p.count} items, found ${items.length}`)
+      const keys = new Set((part.choices || []).map((c) => c.key))
+      if (keys.size < 2 || keys.size !== (part.choices || []).length) err(w, 'needs at least two distinct speakers')
+      for (const it of items) {
+        if (!keys.has(it.answer)) err(w, `${it.id} answer ${it.answer} is not a speaker`)
+        if (!it.situation) err(w, `${it.id} missing statement`)
+        add(it.situation, `${w} ${it.id}`)
+      }
+      for (const k of keys) if (!items.some((i) => i.answer === k)) err(w, `speaker ${k} never says anything`)
+      break
+    }
     case 'form': {
       const gaps = (part.form?.fields || []).filter((f) => f.answer != null)
       if (gaps.length !== p.count) err(w, `expected ${p.count} gaps, found ${gaps.length}`)
@@ -178,12 +220,12 @@ function checkPart(p, part, w, sid, examId) {
     }
     case 'message': {
       if (part.points?.length !== 3) err(w, 'needs exactly three content points')
-      if (!['formal', 'informal'].includes(part.register)) err(w, 'register must be formal or informal')
+      if (!['formal', 'informal', 'neutral'].includes(part.register)) err(w, 'register must be formal, informal or neutral')
       const n = wordCount(part.sample)
       const [lo, hi] = p.words
       if (n < lo || n > hi + 5) err(w, `sample has ${n} words, target ${lo}–${hi}`)
       const gc = hasGreetingAndClose(part.sample)
-      if (!gc.open || !gc.close) err(w, `sample is missing a ${!gc.open ? 'greeting' : 'sign-off'}`)
+      if (p.greeting !== false && (!gc.open || !gc.close)) err(w, `sample is missing a ${!gc.open ? 'greeting' : 'sign-off'}`)
       for (const pt of part.points || []) {
         if (!pt.keys?.length) err(w, `point "${pt.de}" has no keys`)
         else if (!pointLooksCovered(part.sample, pt)) err(w, `sample does not look like it covers "${pt.de}"`)
@@ -224,6 +266,24 @@ function checkPart(p, part, w, sid, examId) {
       add(part.sample, `${w} sample`)
       add(part.followQ, `${w} follow`)
       add(part.followA, `${w} follow`)
+      break
+    case 'presentation':
+      if ((part.prompts || []).length !== 5) err(w, 'a presentation needs five slides')
+      for (const pr of part.prompts || []) if (!pointLooksCovered(part.sample, pr)) err(w, `sample does not cover slide "${pr.de}"`)
+      if (!part.followQ || !part.followA) err(w, 'needs a follow-up question and answer')
+      add(part.sample, `${w} sample`)
+      add(part.followQ, `${w} follow`)
+      add(part.followA, `${w} follow`)
+      break
+    case 'discussion':
+      if (!part.task) err(w, 'needs a task')
+      if ((part.turns || []).length < 2) err(w, 'needs at least two turns')
+      for (const t of part.turns || []) {
+        if (!t.partner || !t.sample) err(w, 'turn is incomplete')
+        add(t.partner, `${w} partner`)
+        add(t.sample, `${w} sample`)
+      }
+      add(part.task, `${w} task`)
       break
     case 'plan':
       if (!part.task || !part.calendar?.length) err(w, 'needs a task and a calendar')

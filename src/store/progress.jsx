@@ -7,8 +7,9 @@
  */
 
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef } from 'react'
+import { DEFAULT_MODEL } from '../engine/ai.js'
 import { load, save, todayKey, dayNumber, daysBetween } from '../lib/storage.js'
-import { schedule, cardId, newCard } from '../engine/srs.js'
+import { schedule, cardId, newCard, isGhostCard, dropGhostCards } from '../engine/srs.js'
 
 const KEY = 'sprachheld.v1'
 const MISTAKE_CAP = 250
@@ -131,7 +132,7 @@ export function initialState() {
       germanUi: 'auto', // auto | english | more-german
       aiEnabled: false,
       aiKey: '',
-      aiModel: 'claude-sonnet-5',
+      aiModel: DEFAULT_MODEL,
     },
   }
 }
@@ -151,7 +152,7 @@ function hydrate() {
     skills: { ...base.skills, ...(saved.skills || {}) },
     days: saved.days || {},
     lessons: saved.lessons || {},
-    srs: saved.srs || {},
+    srs: dropGhostCards(saved.srs),
     tagStats: saved.tagStats || {},
     vocab: saved.vocab || {},
     scenariosDone: saved.scenariosDone || {},
@@ -236,7 +237,7 @@ function reducer(state, action) {
       // Wrong answers become SRS cards so they come back.
       if (!correct && exercise?.id) {
         const cid = cardId.exercise(exercise.id)
-        next.srs = { ...next.srs, [cid]: schedule(state.srs[cid], 0) }
+        if (!isGhostCard(cid)) next.srs = { ...next.srs, [cid]: schedule(state.srs[cid], 0) }
         next.mistakes = [
           {
             ts: Date.now(),
@@ -453,6 +454,7 @@ function reducer(state, action) {
       return {
         ...base,
         ...incoming,
+        srs: dropGhostCards(incoming.srs),
         profile: { ...base.profile, ...(incoming.profile || {}) },
         settings: {
           ...base.settings,

@@ -7,8 +7,8 @@
  * played. The exam CONTENT (src/content/exams/) only supplies the items, and
  * scripts/check-exams.mjs proves every content file matches its format.
  *
- * Each section is scored out of 25 like the real exam (100 in total, 60 to
- * pass). Listening and reading are marked automatically; writing and
+ * A1 and A2 score each section out of 25 (100 in total, 60 to pass). B1 is
+ * modular: every module is scored out of 100 and passed on its own at 60. Listening and reading are marked automatically; writing and
  * speaking are self-assessed against a model answer, with optional AI
  * feedback for writing.
  */
@@ -24,6 +24,7 @@ export const FORMATS = {
     level: 'A1',
     name: 'Goethe-Zertifikat A1',
     alias: 'Start Deutsch 1',
+    sectionPoints: 25,
     order: ['hoeren', 'lesen', 'schreiben', 'sprechen'],
     sections: {
       hoeren: {
@@ -77,6 +78,7 @@ export const FORMATS = {
     level: 'A2',
     name: 'Goethe-Zertifikat A2',
     alias: 'A2',
+    sectionPoints: 25,
     order: ['lesen', 'hoeren', 'schreiben', 'sprechen'],
     sections: {
       lesen: {
@@ -126,20 +128,86 @@ export const FORMATS = {
       },
     },
   },
+
+  'goethe-b1': {
+    id: 'goethe-b1',
+    level: 'B1',
+    name: 'Goethe-Zertifikat B1',
+    alias: 'B1',
+    sectionPoints: 100,
+    passPerSection: 60,
+    order: ['lesen', 'hoeren', 'schreiben', 'sprechen'],
+    sections: {
+      lesen: {
+        title: 'Lesen',
+        en: 'Reading',
+        icon: '📖',
+        minutes: 65,
+        parts: [
+          { id: 'teil1', type: 'tf', count: 6, de: 'Lesen Sie den Text und die Aufgaben. Wählen Sie: Sind die Aussagen richtig oder falsch?', en: 'A blog post — six statements, true or false?' },
+          { id: 'teil2', type: 'mc', count: 6, options: 3, de: 'Lesen Sie die Texte aus der Presse und die Aufgaben. Wählen Sie für jede Aufgabe die richtige Lösung a, b oder c.', en: 'Two newspaper articles — three questions each, a, b or c.' },
+          { id: 'teil3', type: 'match', count: 7, de: 'Lesen Sie die Situationen und die Anzeigen. Welche Anzeige passt zu welcher Situation? Jede Anzeige passt nur einmal. Für eine Situation gibt es keine passende Anzeige. Markieren Sie dann x.', en: 'Seven people, ten ads — find the right ad for each. One person has no match: x.' },
+          { id: 'teil4', type: 'yn', count: 7, de: 'Lesen Sie die Texte. Wählen Sie: Ist die Person dafür? Ja oder Nein.', en: 'Seven readers answer a question — is each one in favour? Yes or no.' },
+          { id: 'teil5', type: 'mc', count: 4, options: 3, de: 'Lesen Sie die Aufgaben und den Text dazu. Wählen Sie für jede Aufgabe die richtige Lösung a, b oder c.', en: 'House rules or instructions — four questions, a, b or c.' },
+        ],
+      },
+      hoeren: {
+        title: 'Hören',
+        en: 'Listening',
+        icon: '🎧',
+        minutes: 40,
+        parts: [
+          { id: 'teil1', type: 'mixed', count: 10, plays: 2, de: 'Sie hören fünf kurze Texte. Sie hören jeden Text zweimal. Zu jedem Text lösen Sie zwei Aufgaben.', en: 'Five short texts, two tasks each — true or false, then a, b or c. Each is played twice.' },
+          { id: 'teil2', type: 'mc', count: 5, options: 3, plays: 1, de: 'Sie nehmen an einer Führung teil. Sie hören den Text einmal. Wählen Sie für jede Aufgabe die richtige Lösung a, b oder c.', en: 'A guided tour — five questions, a, b or c. Played once.' },
+          { id: 'teil3', type: 'tf', count: 7, plays: 1, de: 'Sie hören ein Gespräch. Sie hören das Gespräch einmal. Sind die Aussagen richtig oder falsch?', en: 'A conversation — seven statements, true or false. Played once.' },
+          { id: 'teil4', type: 'who', count: 8, plays: 2, de: 'Sie hören eine Diskussion im Radio. Sie hören die Diskussion zweimal. Wer sagt was?', en: 'A radio discussion — who says what: the presenter or one of the guests? Played twice.' },
+        ],
+      },
+      schreiben: {
+        title: 'Schreiben',
+        en: 'Writing',
+        icon: '✍️',
+        minutes: 60,
+        parts: [
+          { id: 'teil1', type: 'message', words: [70, 95], points: 40, de: 'Schreiben Sie eine E-Mail (circa 80 Wörter). Schreiben Sie etwas zu allen drei Punkten. Achten Sie auf Anrede, Einleitung, Reihenfolge der Inhaltspunkte und Schluss.', en: 'An informal e-mail — about 80 words, all three points, with greeting and sign-off.' },
+          { id: 'teil2', type: 'message', words: [70, 95], points: 40, greeting: false, de: 'Sie haben im Fernsehen eine Diskussionssendung gesehen. Im Gästebuch der Sendung lesen Sie einen Kommentar. Schreiben Sie nun Ihre Meinung (circa 80 Wörter).', en: 'Your opinion for an online guest book — about 80 words. No greeting needed.' },
+          { id: 'teil3', type: 'message', words: [35, 55], points: 20, de: 'Schreiben Sie eine kurze, höfliche Nachricht (circa 40 Wörter). Vergessen Sie nicht die Anrede und den Gruß am Schluss.', en: 'A short, polite formal message — about 40 words.' },
+        ],
+      },
+      sprechen: {
+        title: 'Sprechen',
+        en: 'Speaking',
+        icon: '🗣',
+        minutes: 15,
+        parts: [
+          { id: 'teil1', type: 'discussion', weight: 30, de: 'Gemeinsam etwas planen. Sprechen Sie über die Punkte unten, machen Sie Vorschläge und reagieren Sie auf die Vorschläge Ihres Gesprächspartners.', en: 'Plan something together — make suggestions and react to your partner’s.' },
+          { id: 'teil2', type: 'presentation', weight: 40, de: 'Ein Thema präsentieren. Sie sollen Ihren Zuhörern ein Thema präsentieren. Dazu finden Sie hier fünf Folien.', en: 'Present a topic with five slides: introduction, your experience, your home country, pros and cons with your opinion, conclusion.' },
+          { id: 'teil3', type: 'discussion', weight: 30, de: 'Über ein Thema sprechen. Reagieren Sie auf die Präsentation Ihres Partners und beantworten Sie Fragen zu Ihrer eigenen Präsentation.', en: 'Give feedback on your partner’s presentation, ask a question, and answer one about yours.' },
+        ],
+      },
+    },
+  },
 }
 
 /* ── Items ───────────────────────────────────────────────────────────────── */
 
 export function isObjective(type) {
-  return ['mc', 'tf', 'yn', 'ab', 'match', 'form'].includes(type)
+  return ['mc', 'tf', 'yn', 'ab', 'match', 'who', 'mixed', 'form'].includes(type)
 }
 
 /** Is a single answer right? `form` answers are graded by the caller. */
 export function isCorrect(type, item, value) {
   if (value == null || value === '') return false
   if (type === 'tf' || type === 'yn') return value === item.answer
-  if (type === 'match') return value === item.answer
+  if (type === 'match' || type === 'who') return value === item.answer
+  if (type === 'mixed') return isCorrect(item.kind, item, value)
   return Number(value) === Number(item.answer)
+}
+
+/** Items of a part — either a flat list or grouped under shared texts or audio. */
+export function partItems(content) {
+  if (content?.items) return content.items
+  return (content?.groups || []).flatMap((g) => g.items || [])
 }
 
 /* ── Scoring ─────────────────────────────────────────────────────────────── */
@@ -149,19 +217,30 @@ const MESSAGE_MAX = 10 // 3 points × 3 for the content points + 1 for greeting 
 /**
  * @param spec      the section's format
  * @param result    { [partId]: { raw, max } }  — from gradePart, per part
- * @returns {{ raw, max, points }}  points out of 25
+ * @param total     points the section is worth (25 at A1/A2, 100 at B1)
+ * @returns {{ raw, max, points }}
+ *
+ * Parts with a `points` weight (B1 writing: 40 / 40 / 20) count by that
+ * weight; otherwise every raw point counts the same.
  */
-export function scoreSection(spec, result = {}) {
+export function scoreSection(spec, result = {}, total = SECTION_POINTS) {
   let raw = 0
   let max = 0
+  let weighted = 0
+  let weights = 0
   for (const p of spec.parts) {
     const r = result[p.id]
     if (!r) continue
     raw += r.raw
     max += r.max
+    if (p.points) {
+      weighted += r.max ? (r.raw / r.max) * p.points : 0
+      weights += p.points
+    }
   }
-  const points = max ? Math.round((raw / max) * SECTION_POINTS * 2) / 2 : 0
-  return { raw, max, points }
+  const share = weights ? weighted / weights : max ? raw / max : 0
+  const points = Math.round(share * total * 2) / 2
+  return { raw: Math.round(raw * 10) / 10, max, points }
 }
 
 /**
@@ -182,8 +261,8 @@ export function scoreSpeaking(part, ratings = []) {
 
 /** How many self-rated tasks a speaking part has. */
 export function speakingTasks(spec, content) {
-  if (spec.type === 'intro' || spec.type === 'monologue') return 1
-  if (spec.type === 'plan') return (content?.turns || []).length
+  if (spec.type === 'intro' || spec.type === 'monologue' || spec.type === 'presentation') return 1
+  if (spec.type === 'plan' || spec.type === 'discussion') return (content?.turns || []).length
   return (content?.cards || []).length
 }
 
@@ -197,8 +276,10 @@ export function gradePart(spec, content, state = {}) {
     case 'tf':
     case 'yn':
     case 'ab':
-    case 'match': {
-      const items = (content?.items || []).map((it) => ({
+    case 'match':
+    case 'who':
+    case 'mixed': {
+      const items = partItems(content).map((it) => ({
         id: it.id,
         given: state[it.id],
         expected: it.answer,
@@ -217,8 +298,10 @@ export function gradePart(spec, content, state = {}) {
       return { raw: items.filter((i) => i.correct).length, max: items.length, items }
     }
     case 'message': {
+      // An opinion post (B1 Schreiben Teil 2) has no greeting to check.
       const gc = hasGreetingAndClose(state.text)
-      return scoreMessage(state.ratings || [], gc.open && gc.close)
+      const formOk = spec.greeting === false ? !!String(state.text || '').trim() : gc.open && gc.close
+      return scoreMessage(state.ratings || [], formOk)
     }
     default: {
       const n = speakingTasks(spec, content)
@@ -230,6 +313,22 @@ export function gradePart(spec, content, state = {}) {
 
 export function totalOf(sections = {}) {
   return Object.values(sections).reduce((s, x) => s + (x?.points || 0), 0)
+}
+
+/** Points a section is worth in this format. */
+export function sectionPointsOf(fmt) {
+  return fmt?.sectionPoints || SECTION_POINTS
+}
+
+/** Has a full attempt passed? A1/A2: 60 of 100 overall. B1: every module 60 of 100. */
+export function examPassed(fmt, sections = {}) {
+  if (fmt?.passPerSection) return fmt.order.every((s) => (sections[s]?.points ?? 0) >= fmt.passPerSection)
+  return totalOf(sections) >= PASS_MARK
+}
+
+/** Is one section on course to pass (60% of what it is worth)? */
+export function sectionPassed(fmt, points) {
+  return points >= sectionPointsOf(fmt) * 0.6
 }
 
 export function verdict(total) {

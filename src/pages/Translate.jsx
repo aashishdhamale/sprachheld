@@ -19,7 +19,7 @@ export default function Translate() {
   const [dir, setDir] = useState('both')
   const [running, setRunning] = useState(false)
 
-  const myLevel = currentLevel(lessonsByLevel, state.lessons)
+  const myLevel = currentLevel(lessonsByLevel, state.lessons, state.profile?.level)
   const order = ['A1', 'A2', 'B1']
 
   const pool = useMemo(() => {

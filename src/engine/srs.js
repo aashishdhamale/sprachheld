@@ -19,6 +19,20 @@ export const cardId = {
   exercise: (id) => `x:${id}`,
 }
 
+/**
+ * The article trainer reports its answers under art.<vocabId>, which is not an
+ * exercise the review screen can show. The noun's own v: card carries the
+ * schedule, so these never become cards — and old ones are swept out.
+ */
+export function isGhostCard(cid) {
+  return cid.startsWith('x:art.')
+}
+
+export function dropGhostCards(srs = {}) {
+  if (!Object.keys(srs).some(isGhostCard)) return srs
+  return Object.fromEntries(Object.entries(srs).filter(([cid]) => !isGhostCard(cid)))
+}
+
 export function parseCardId(cid) {
   const i = cid.indexOf(':')
   return { kind: cid.slice(0, i), id: cid.slice(i + 1) }

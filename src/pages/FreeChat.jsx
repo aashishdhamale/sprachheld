@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useProgress, labelForTag } from '../store/progress.jsx'
 import { href } from '../lib/router.js'
-import { aiReady, systemPrompt, buildLearnerContext, chat, parseTutorReply } from '../engine/ai.js'
+import { aiReady, modelOf, toApiMessages, systemPrompt, buildLearnerContext, chat, parseTutorReply } from '../engine/ai.js'
 import { currentLevel } from '../engine/adaptive.js'
 import { lessonsByLevel, vocabById } from '../content/index.js'
 import { nextLesson } from '../engine/planner.js'
@@ -42,7 +42,7 @@ export default function FreeChat() {
   const recRef = useRef(null)
   const abortRef = useRef(null)
 
-  const level = currentLevel(lessonsByLevel, state.lessons)
+  const level = currentLevel(lessonsByLevel, state.lessons, state.profile?.level)
   const ready = aiReady(state.settings)
 
   useEffect(() => {
@@ -94,7 +94,7 @@ export default function FreeChat() {
     setMessages(nextMsgs)
     setBusy(true)
 
-    const lesson = nextLesson(state.lessons)
+    const lesson = nextLesson(state.lessons, state.profile?.level)
     const known = Object.keys(state.srs)
       .filter((k) => k.startsWith('v:'))
       .map((k) => vocabById.get(k.slice(2))?.de)
@@ -111,10 +111,7 @@ export default function FreeChat() {
           level,
           learnerContext: buildLearnerContext({ state, level, lesson, knownVocab: known, weakAreas: weak }),
         }),
-        messages: nextMsgs
-          .slice(-16)
-          .map((m) => ({ role: m.role === 'me' ? 'user' : 'assistant', content: m.de })),
-        maxTokens: 520,
+        messages: toApiMessages(nextMsgs),
         signal: abortRef.current.signal,
       })
       const reply = parseTutorReply(out)
@@ -167,7 +164,7 @@ export default function FreeChat() {
       <div className="between">
         <div>
           <h1 style={{ fontSize: 'var(--fs-xl)' }}>🤖 Free conversation</h1>
-          <p className="tiny dim">Level-locked to {level} · {state.settings.aiModel}</p>
+          <p className="tiny dim">Level-locked to {level} · {modelOf(state.settings)}</p>
         </div>
         <div className="row" style={{ gap: 6 }}>
           <Pill tone={level.toLowerCase()}>{level}</Pill>

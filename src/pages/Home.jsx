@@ -16,7 +16,7 @@ export default function Home() {
   const plan = useMemo(() => dailyPlan(state), [state])
   const goal = goalProgress(state)
   const ov = overview(state)
-  const lesson = nextLesson(state.lessons)
+  const lesson = nextLesson(state.lessons, state.profile?.level)
   const weakT = weakTags(state.tagStats, { limit: 3 })
   const weakS = weakSkills(state.skills, { limit: 3 })
   const vocabSummary = summarize(state.srs, undefined, 'v')

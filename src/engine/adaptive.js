@@ -158,19 +158,25 @@ export function levelProgress(lessonsInLevel, lessonState) {
   return done / lessonsInLevel.length
 }
 
-/** A level unlocks once the previous one is 80% done. */
-export function levelUnlocked(levelId, lessonsByLevel, lessonState) {
+/**
+ * A level unlocks once the previous one is 80% done — or straight away when
+ * the learner said they start there (or higher).
+ */
+export function levelUnlocked(levelId, lessonsByLevel, lessonState, startLevel = 'A1') {
   const order = ['A1', 'A2', 'B1']
   const i = order.indexOf(levelId)
-  if (i <= 0) return true
+  if (i <= Math.max(0, order.indexOf(startLevel))) return true
   const prev = order[i - 1]
   return levelProgress(lessonsByLevel[prev] || [], lessonState) >= 0.8
 }
 
-/** The CEFR level the learner is actually working at right now. */
-export function currentLevel(lessonsByLevel, lessonState) {
+/**
+ * The CEFR level the learner is actually working at right now: the first
+ * unfinished level, counting from where they chose to start.
+ */
+export function currentLevel(lessonsByLevel, lessonState, startLevel = 'A1') {
   const order = ['A1', 'A2', 'B1']
-  for (const lv of order) {
+  for (const lv of order.slice(Math.max(0, order.indexOf(startLevel)))) {
     if (levelProgress(lessonsByLevel[lv] || [], lessonState) < 1) return lv
   }
   return 'B1'

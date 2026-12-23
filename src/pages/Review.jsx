@@ -6,8 +6,8 @@
 import { useMemo, useState } from 'react'
 import { useProgress } from '../store/progress.jsx'
 import { href } from '../lib/router.js'
-import { buildReview } from '../engine/planner.js'
-import { summarize, dueCount } from '../engine/srs.js'
+import { buildReview, dueReview } from '../engine/planner.js'
+import { summarize } from '../engine/srs.js'
 import { Flashcard } from '../ui/VocabCard.jsx'
 import ExerciseRunner from '../ui/ExerciseRunner.jsx'
 import { Empty, Bar, Pill, Card } from '../ui/primitives.jsx'
@@ -19,7 +19,7 @@ export default function Review() {
 
   const queue = useMemo(() => buildReview(state, { limit: 20 }), [phase === 'intro'])
   const summary = summarize(state.srs, undefined, 'v')
-  const due = dueCount(state.srs)
+  const due = dueReview(state).length
 
   if (due === 0 && phase === 'intro') {
     return (

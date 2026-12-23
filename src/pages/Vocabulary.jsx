@@ -4,6 +4,7 @@ import { useProgress } from '../store/progress.jsx'
 import { href } from '../lib/router.js'
 import { cardId, strength, summarize, dueCount } from '../engine/srs.js'
 import { fold } from '../lib/text.js'
+import { dayNumber } from '../lib/storage.js'
 import { VocabRow, VocabDetail, Flashcard } from '../ui/VocabCard.jsx'
 import { Empty, Modal, Bar, Card } from '../ui/primitives.jsx'
 
@@ -41,7 +42,7 @@ export default function Vocabulary() {
         case 'learning':
           return card?.reps > 0 && strength(card) < 0.7
         case 'due':
-          return card && (card.due ?? 0) <= Math.floor(Date.now() / 86400000)
+          return card && (card.due ?? 0) <= dayNumber()
         case 'difficult':
           return mark.difficult || (card?.lapses ?? 0) >= 2
         case 'favorite':
@@ -139,7 +140,7 @@ export default function Vocabulary() {
         <button
           className="btn btn-primary btn-sm"
           disabled={!list.length}
-          onClick={() => setDrill(list.slice(0, 20))}
+          onClick={() => setDrill(drillOrder(list, state.srs).slice(0, 20))}
         >
           Drill these {Math.min(list.length, 20)} →
         </button>
@@ -164,6 +165,21 @@ export default function Vocabulary() {
       </Modal>
     </div>
   )
+}
+
+/**
+ * Due words first, then new ones, then the shakiest — so drilling a long list
+ * twice in a row does not show the same twenty words in the same order.
+ */
+function drillOrder(list, srs) {
+  const today = dayNumber()
+  const rank = (v) => {
+    const c = srs[cardId.vocab(v.id)]
+    if (c?.reps && (c.due ?? 0) <= today) return 0
+    if (c && !c.reps) return 0.5 // lapsed or only seeded: still shaky
+    return c ? 2 + strength(c) : 1
+  }
+  return list.slice().sort((a, b) => rank(a) - rank(b))
 }
 
 function DrillView({ words, onExit }) {

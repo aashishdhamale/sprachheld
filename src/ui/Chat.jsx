@@ -18,7 +18,7 @@ import {
   progressOf,
   debrief,
 } from '../engine/conversation.js'
-import { aiReady, systemPrompt, buildLearnerContext, chat as aiChat, parseTutorReply } from '../engine/ai.js'
+import { aiReady, toApiMessages, systemPrompt, buildLearnerContext, chat as aiChat, parseTutorReply } from '../engine/ai.js'
 import { nounLexicon, vocabById } from '../content/index.js'
 import { useProgress, labelForTag } from '../store/progress.jsx'
 import { speak, listenOnce, sttSupported } from '../lib/speech.js'
@@ -97,10 +97,7 @@ export default function Chat({ conversation, onFinish, compact = false }) {
 
   const sendAi = async (text) => {
     setAiError(null)
-    const history = [...messages, { role: 'me', de: text }]
-      .filter((m) => m.role === 'bot' || m.role === 'me')
-      .slice(-14)
-      .map((m) => ({ role: m.role === 'me' ? 'user' : 'assistant', content: m.de }))
+    const history = toApiMessages([...messages, { role: 'me', de: text }])
 
     const known = (conversation.vocabIds || [])
       .map((id) => vocabById.get(id)?.de)
@@ -122,7 +119,6 @@ export default function Chat({ conversation, onFinish, compact = false }) {
           }),
         }),
         messages: history,
-        maxTokens: 480,
       })
       const reply = parseTutorReply(raw)
       const issues = reply.corrections.map((c) => ({

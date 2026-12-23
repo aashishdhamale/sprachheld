@@ -20,7 +20,7 @@ export default function Drill({ kind, value }) {
   const [running, setRunning] = useState(false)
 
   const label = kind === 'tag' ? labelForTag(value) : SKILL_LABEL[value] || value
-  const level = currentLevel(lessonsByLevel, state.lessons)
+  const level = currentLevel(lessonsByLevel, state.lessons, state.profile?.level)
 
   const pool = useMemo(() => {
     const match = (e) => (kind === 'tag' ? e.tags?.includes(value) : e.skill === value)

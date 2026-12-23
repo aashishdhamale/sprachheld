@@ -9,7 +9,7 @@ import { Empty, Pill, Card } from '../ui/primitives.jsx'
 export default function ChatIndex() {
   const { state } = useProgress()
   const [level, setLevel] = useState('all')
-  const myLevel = currentLevel(lessonsByLevel, state.lessons)
+  const myLevel = currentLevel(lessonsByLevel, state.lessons, state.profile?.level)
 
   if (!conversations.length) {
     return (

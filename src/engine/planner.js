@@ -11,10 +11,11 @@ import {
   conversationsByLevel,
   vocabById,
   allExercises,
+  exerciseById,
   exercisesByTag,
   exercisesBySkill,
 } from '../content/index.js'
-import { reviewQueue, dueCount, parseCardId } from './srs.js'
+import { reviewQueue, dueCards, parseCardId } from './srs.js'
 import { weakTags, weakSkills, currentLevel, levelProgress } from './adaptive.js'
 import { dayNumber, todayKey } from '../lib/storage.js'
 
@@ -25,9 +26,12 @@ import { dayNumber, todayKey } from '../lib/storage.js'
  * "the most recently opened one": peeking at a later lesson marks it started,
  * and the dashboard should still send you back to where the path actually is
  * rather than skipping everything in between.
+ *
+ * Someone who starts at A2 or B1 is not sent through the levels below it.
  */
-export function nextLesson(lessonState) {
-  return lessonPath.find((l) => lessonState?.[l.id]?.status !== 'done') || null
+export function nextLesson(lessonState, startLevel = 'A1') {
+  const from = Math.max(0, lessonPath.findIndex((l) => l.level === startLevel))
+  return lessonPath.slice(from).find((l) => lessonState?.[l.id]?.status !== 'done') || null
 }
 
 export function lastCompletedLesson(lessonState) {
@@ -50,9 +54,9 @@ export function lastCompletedLesson(lessonState) {
 export function dailyPlan(state) {
   const today = dayNumber()
   const items = []
-  const lesson = nextLesson(state.lessons)
-  const level = currentLevel(lessonsByLevel, state.lessons)
-  const due = dueCount(state.srs, today)
+  const lesson = nextLesson(state.lessons, state.profile?.level)
+  const level = currentLevel(lessonsByLevel, state.lessons, state.profile?.level)
+  const due = dueReview(state, today).length
   const doneToday = state.days?.[todayKey()] || { xp: 0, minutes: 0, answers: 0 }
 
   // 1. Review first — spaced repetition works best before new material.
@@ -160,20 +164,31 @@ export function pickConversation(state, level) {
  */
 export function buildReview(state, { limit = 20 } = {}) {
   const today = dayNumber()
-  const q = reviewQueue(state.srs, { limit, today })
+  const q = reviewQueue(state.srs, { limit: Infinity, today }).filter(isReviewable).slice(0, limit)
   const vocab = []
   const exercises = []
   for (const cid of q) {
     const { kind, id } = parseCardId(cid)
-    if (kind === 'v') {
-      const v = vocabById.get(id)
-      if (v) vocab.push(v)
-    } else if (kind === 'x') {
-      const ex = allExercises.find((e) => e.id === id)
-      if (ex) exercises.push(ex)
-    }
+    if (kind === 'v') vocab.push(vocabById.get(id))
+    else exercises.push(exerciseById.get(id))
   }
   return { vocab, exercises, total: vocab.length + exercises.length }
+}
+
+/** Does this card still point at something the review screen can show? */
+export function isReviewable(cid) {
+  const { kind, id } = parseCardId(cid)
+  if (kind === 'v') return vocabById.has(id)
+  if (kind === 'x') return exerciseById.has(id)
+  return false
+}
+
+/**
+ * The cards a review session would really contain. Every "n due" badge counts
+ * these, so it can never promise items that the review then does not have.
+ */
+export function dueReview(state, today = dayNumber()) {
+  return dueCards(state.srs, today).filter((d) => isReviewable(d.cid))
 }
 
 /**
@@ -256,5 +271,5 @@ export function overview(state) {
   }))
   const lessonsDone = levels.reduce((n, l) => n + l.done, 0)
   const lessonsTotal = levels.reduce((n, l) => n + l.total, 0)
-  return { levels, lessonsDone, lessonsTotal, level: currentLevel(lessonsByLevel, state.lessons) }
+  return { levels, lessonsDone, lessonsTotal, level: currentLevel(lessonsByLevel, state.lessons, state.profile?.level) }
 }

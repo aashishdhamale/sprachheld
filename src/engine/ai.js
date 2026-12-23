@@ -16,10 +16,30 @@ const ENDPOINT = 'https://api.anthropic.com/v1/messages'
 const API_VERSION = '2023-06-01'
 
 export const MODELS = [
-  { id: 'claude-sonnet-5', label: 'Claude Sonnet 5 — balanced' },
-  { id: 'claude-opus-5', label: 'Claude Opus 5 — most capable' },
-  { id: 'claude-haiku-4-5-20251001', label: 'Claude Haiku 4.5 — fastest' },
+  { id: 'claude-sonnet-5-6', label: 'Claude Sonnet 5.6 — balanced' },
+  { id: 'claude-opus-5-6', label: 'Claude Opus 5.6 — most capable' },
+  { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5 — fastest and cheapest' },
 ]
+export const DEFAULT_MODEL = MODELS[0].id
+
+/** The chosen model, or the default when a saved choice is no longer offered. */
+export function modelOf(settings) {
+  return MODELS.some((m) => m.id === settings?.aiModel) ? settings.aiModel : DEFAULT_MODEL
+}
+
+/**
+ * Chat bubbles → API messages. Corrections are shown in the chat but are not
+ * part of the dialogue, and the API wants a user turn first — our chats open
+ * with the tutor speaking.
+ */
+export function toApiMessages(bubbles, keep = 16) {
+  const out = bubbles
+    .filter((m) => (m.role === 'me' || m.role === 'bot') && String(m.de || '').trim())
+    .slice(-keep)
+    .map((m) => ({ role: m.role === 'me' ? 'user' : 'assistant', content: m.de }))
+  if (out[0]?.role === 'assistant') out.unshift({ role: 'user', content: '(Start the conversation.)' })
+  return out
+}
 
 export function aiReady(settings) {
   return !!(settings?.aiEnabled && settings?.aiKey?.startsWith('sk-'))
@@ -86,7 +106,7 @@ Always answer with a single JSON object and nothing else:
  * @returns {Promise<{de,en,corrections,onTarget,done}>}
  * @throws {Error} with a message suitable for showing to the user
  */
-export async function chat({ settings, system, messages, maxTokens = 500, signal }) {
+export async function chat({ settings, system, messages, maxTokens = 2000, signal }) {
   if (!aiReady(settings)) throw new Error('AI is not configured.')
   let res
   try {
@@ -100,8 +120,11 @@ export async function chat({ settings, system, messages, maxTokens = 500, signal
         'anthropic-dangerous-direct-browser-access': 'true',
       },
       body: JSON.stringify({
-        model: settings.aiModel || 'claude-sonnet-5',
+        model: modelOf(settings),
+        // These models think before they answer and that counts towards
+        // max_tokens: low effort keeps it short, the cap leaves room for both.
         max_tokens: maxTokens,
+        output_config: { effort: 'low' },
         system,
         messages,
       }),
@@ -123,6 +146,7 @@ export async function chat({ settings, system, messages, maxTokens = 500, signal
     .filter((b) => b.type === 'text')
     .map((b) => b.text)
     .join('')
+  if (!text.trim()) throw new Error('The tutor sent an empty answer — please try again.')
   return text
 }
 
@@ -156,7 +180,6 @@ export async function explain({ settings, question, level, context, signal }) {
 in at most 90 words. Give one clear rule, one example in German with its English translation,
 and stop. No lists longer than three items. Never use grammar terminology without explaining it.`,
     messages: [{ role: 'user', content: context ? `${question}\n\nContext: ${context}` : question }],
-    maxTokens: 320,
     signal,
   })
   return text.trim()
@@ -168,7 +191,6 @@ export async function testKey(settings) {
     settings,
     system: 'Reply with exactly: OK',
     messages: [{ role: 'user', content: 'ping' }],
-    maxTokens: 10,
   })
   return text.trim().length > 0
 }

@@ -23,6 +23,7 @@
  */
 
 import { todayKey, daysBetween } from '../lib/storage.js'
+import { dropGhostCards } from './srs.js'
 
 const MISTAKE_CAP = 250
 const EXAM_CAP = 60
@@ -57,7 +58,7 @@ export function mergeStates(local, remote, today = todayKey()) {
     streak: mergeStreak(local.streak, remote.streak, days, today),
     badges: [...new Set([...(local.badges || []), ...(remote.badges || [])])],
     lessons: mergeMap(local.lessons, remote.lessons, mergeLesson),
-    srs: mergeMap(local.srs, remote.srs, newerCard),
+    srs: dropGhostCards(mergeMap(local.srs, remote.srs, newerCard)),
     skills: mergeMap(local.skills, remote.skills, moreAnswers),
     tagStats: mergeMap(local.tagStats, remote.tagStats, moreAnswers),
     vocab: mergeMap(local.vocab, remote.vocab, (a, b) => ({ ...b, ...a })),

@@ -381,6 +381,7 @@ export function MessagePart({ spec, content, value = {}, onChange, level }) {
   const n = wordCount(text)
   const [lo, hi] = spec.words
   const gc = hasGreetingAndClose(text)
+  const needsGreeting = spec.greeting !== false
   const set = (patch) => onChange({ ...value, ...patch })
   const ratings = value.ratings || []
 
@@ -390,7 +391,7 @@ export function MessagePart({ spec, content, value = {}, onChange, level }) {
     try {
       const reply = await chat({
         settings: state.settings,
-        maxTokens: 700,
+        maxTokens: 3000,
         system: `You are an examiner for the Goethe-Zertifikat ${level}. A candidate wrote a short ${content.register} message. Assess it fairly at ${level} level — do not expect more than ${level}.
 Reply with ONE JSON object only:
 {"points":[{"covered":"yes|partly|no","comment":"short, in English"}],"corrections":[{"wrong":"exact phrase","right":"corrected phrase","why":"one short sentence"}],"comment":"two sentences of overall feedback in English"}
@@ -429,7 +430,9 @@ Reply with ONE JSON object only:
         <div className="tiny dim">
           {content.register === 'formal'
             ? 'Formal: Sehr geehrte/r … / Liebe/r Frau/Herr … · Sie · Mit freundlichen Grüßen'
-            : 'Informal: Liebe/r … / Hallo … · du · Viele Grüße / Bis bald'}
+            : content.register === 'neutral'
+              ? 'An opinion for strangers: no greeting needed — state your view, give reasons and an example.'
+              : 'Informal: Liebe/r … / Hallo … · du · Viele Grüße / Bis bald'}
         </div>
       </div>
 
@@ -440,7 +443,7 @@ Reply with ONE JSON object only:
           value={text}
           disabled={value.done}
           onChange={(e) => set({ text: e.target.value })}
-          placeholder={content.register === 'formal' ? 'Sehr geehrte …' : 'Liebe …'}
+          placeholder={content.register === 'formal' ? 'Sehr geehrte …' : content.register === 'neutral' ? 'Ich finde …' : 'Liebe …'}
           spellCheck={false}
         />
         <div className="between tiny" style={{ marginTop: 6 }}>
@@ -459,15 +462,19 @@ Reply with ONE JSON object only:
         <div className="stack">
           <div className="card stack-sm">
             <div className="sec-title">Form</div>
-            <div className="small">{gc.open ? '✅' : '❌'} Greeting {gc.open ? '' : '— start with Liebe/r … or Sehr geehrte/r …'}</div>
-            <div className="small">{gc.close ? '✅' : '❌'} Sign-off {gc.close ? '' : '— end with Viele Grüße / Mit freundlichen Grüßen + your name'}</div>
+            {needsGreeting && (
+              <>
+                <div className="small">{gc.open ? '✅' : '❌'} Greeting {gc.open ? '' : '— start with Liebe/r … or Sehr geehrte/r …'}</div>
+                <div className="small">{gc.close ? '✅' : '❌'} Sign-off {gc.close ? '' : '— end with Viele Grüße / Mit freundlichen Grüßen + your name'}</div>
+              </>
+            )}
             <div className="small">{n >= lo && n <= hi + 10 ? '✅' : '⚠️'} Length: {n} words</div>
           </div>
 
           <div className="card stack-sm">
             <div className="sec-title">Did you cover every point?</div>
             {content.points.map((p, i) => (
-              <div key={i} className="stack-sm" style={{ paddingBottom: 8, borderBottom: i < 2 ? '1px solid var(--line)' : undefined }}>
+              <div key={i} className="stack-sm" style={{ paddingBottom: 8, borderBottom: i < content.points.length - 1 ? '1px solid var(--line)' : undefined }}>
                 <div className="small">
                   <span className="de bold">{p.de}</span>{' '}
                   {pointLooksCovered(text, p) ? <Pill tone="ok">looks covered</Pill> : <Pill tone="warn">not found</Pill>}
@@ -776,22 +783,36 @@ export function RequestsPart({ content, value = {}, onChange }) {
 }
 
 /** A2 Teil 2 — talk about yourself from a topic card. */
-export function MonologuePart({ content, value = {}, onChange }) {
+export function MonologuePart({ content, value = {}, onChange, slides = false }) {
   const set = (patch) => onChange({ ...value, ...patch })
   const text = value.text || ''
   return (
     <div className="stack">
       <div className="card center exam-card" style={{ flexDirection: 'column', gap: 10 }}>
         <div className="exam-card-word de" style={{ fontSize: '1.4rem' }}>{content.topic}</div>
-        <div className="row-wrap" style={{ justifyContent: 'center' }}>
-          {content.prompts.map((p) => (
-            <Pill key={p.de} tone={pointLooksCovered(text, p) ? 'ok' : ''}>
-              {p.de}
-            </Pill>
-          ))}
-        </div>
+        {slides ? (
+          <ol className="stack-sm small" style={{ textAlign: 'left', paddingLeft: 22, width: '100%' }}>
+            {content.prompts.map((p) => (
+              <li key={p.de}>
+                <span className="de">{p.de}</span> {pointLooksCovered(text, p) && <Pill tone="ok">✓</Pill>}
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <div className="row-wrap" style={{ justifyContent: 'center' }}>
+            {content.prompts.map((p) => (
+              <Pill key={p.de} tone={pointLooksCovered(text, p) ? 'ok' : ''}>
+                {p.de}
+              </Pill>
+            ))}
+          </div>
+        )}
       </div>
-      <div className="tiny dim">Talk for about a minute. Say something about every point on the card.</div>
+      <div className="tiny dim">
+        {slides
+          ? 'Present for about three minutes — one or two sentences per slide is not enough; give examples.'
+          : 'Talk for about a minute. Say something about every point on the card.'}
+      </div>
       <SpeakBox value={text} onChange={(t) => set({ text: t })} rows={6} placeholder="Ich wohne …" disabled={value.done} />
       {!value.done ? (
         <button className="btn btn-primary" disabled={text.trim().length < 20} onClick={() => set({ done: true })}>
@@ -825,19 +846,31 @@ export function PlanPart({ content, value = {}, onChange }) {
   return (
     <div className="stack">
       <ExamText text={{ title: 'Aufgabe', body: content.task }} />
-      <div className="card pad-sm">
-        <div className="exam-text-title">Ihr Kalender – {content.day}</div>
-        <table className="table cal-table">
-          <tbody>
-            {content.calendar.map((c) => (
-              <tr key={c.t}>
-                <td className="nowrap tiny dim" style={{ width: 60 }}>{c.t}</td>
-                <td className="de small">{c.e || <span className="dim">—</span>}</td>
-              </tr>
+      {content.prompts?.length > 0 && (
+        <div className="card pad-sm">
+          <div className="exam-text-title">Besprechen Sie</div>
+          <ul className="stack-sm small" style={{ paddingLeft: 18 }}>
+            {content.prompts.map((p) => (
+              <li key={p} className="de">{p}</li>
             ))}
-          </tbody>
-        </table>
-      </div>
+          </ul>
+        </div>
+      )}
+      {content.calendar?.length > 0 && (
+        <div className="card pad-sm">
+          <div className="exam-text-title">Ihr Kalender – {content.day}</div>
+          <table className="table cal-table">
+            <tbody>
+              {content.calendar.map((c) => (
+                <tr key={c.t}>
+                  <td className="nowrap tiny dim" style={{ width: 60 }}>{c.t}</td>
+                  <td className="de small">{c.e || <span className="dim">—</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
       <CardNav count={content.turns.length} idx={idx} ratings={value.ratings} onGo={(i) => onChange({ ...value, idx: i })} />
       <PartnerLine text={turn.partner} auto />
       <SpeakBox value={entry.a} onChange={(t) => setEntry({ a: t })} rows={2} placeholder="Nein, da … / Ja, da habe ich Zeit." disabled={entry.done} />

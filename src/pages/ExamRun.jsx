@@ -5,11 +5,14 @@
  */
 
 import { useEffect, useRef, useState } from 'react'
-import { examById } from '../content/index.js'
+import { examById } from '../content/exams.js'
 import { useProgress } from '../store/progress.jsx'
 import { navigate, href } from '../lib/router.js'
 import { stopSpeaking } from '../lib/speech.js'
-import { FORMATS, gradePart, scoreSection, totalOf, verdict, isObjective, PASS_MARK, SECTION_POINTS } from '../engine/exam.js'
+import {
+  FORMATS, gradePart, scoreSection, totalOf, verdict, isObjective, PASS_MARK,
+  sectionPointsOf, examPassed, sectionPassed,
+} from '../engine/exam.js'
 import { Bar, Empty, Modal, Pill, ScoreRing, StepDots } from '../ui/primitives.jsx'
 import {
   ExamAudio, ExamText, McItem, TfItem, AbItem, MatchPart, FormPart, MessagePart,
@@ -74,7 +77,7 @@ function Runner({ exam, query }) {
     stopSpeaking()
     const parts = {}
     for (const p of sSpec.parts) parts[p.id] = gradePart(p, sContent[p.id], answers[`${sid}.${p.id}`] || {})
-    const score = scoreSection(sSpec, parts)
+    const score = scoreSection(sSpec, parts, sectionPointsOf(fmt))
     const nextResults = { ...results, [sid]: { ...score, parts } }
     setResults(nextResults)
 
@@ -100,7 +103,8 @@ function Runner({ exam, query }) {
         at: Date.now(),
         complete: mode === 'exam' && done,
         sections: Object.fromEntries(Object.entries(nextResults).map(([k, v]) => [k, { raw: v.raw, max: v.max, points: v.points }])),
-        total: mode === 'exam' && done ? totalOf(nextResults) : null,
+        total: mode === 'exam' && done && !fmt.passPerSection ? totalOf(nextResults) : null,
+        passed: mode === 'exam' && done ? examPassed(fmt, nextResults) : null,
       },
     })
     setPhase('section')
@@ -161,7 +165,10 @@ function Runner({ exam, query }) {
           <div className="note tip small">
             Full mock exam: {sectionIds.map((s) => fmt.sections[s].title).join(' → ')}, about{' '}
             {sectionIds.reduce((m, s) => m + fmt.sections[s].minutes, 0)} minutes. Audio plays only as often as in the real
-            exam, and you see your answers after each section. Each section is worth {SECTION_POINTS} points; {PASS_MARK} of 100 passes.
+            exam, and you see your answers after each section.{' '}
+            {fmt.passPerSection
+              ? `Each module is worth ${sectionPointsOf(fmt)} points and is passed on its own with ${fmt.passPerSection}.`
+              : `Each section is worth ${sectionPointsOf(fmt)} points; ${PASS_MARK} of 100 passes.`}
           </div>
         )}
         <header className="page-head">
@@ -233,6 +240,7 @@ function Runner({ exam, query }) {
         mode={mode}
         isLast={isLastSection}
         onNext={nextSection}
+        fmt={fmt}
       />
     )
   } else {
@@ -304,21 +312,52 @@ function PartView({ sid, spec, content, value, onChange, reveal, mode, plays, on
     case 'tf':
     case 'yn':
     case 'ab':
+    case 'mixed': {
+      let n = 0
+      const item = (it) => {
+        n++
+        const kind = it.kind || spec.type
+        return (
+          <div key={it.id} className="stack-sm">
+            {it.audio && audioFor(it.audio, it.id)}
+            {kind === 'mc' && <McItem n={n} item={it} value={v[it.id]} onChange={(x) => setItem(it.id, x)} reveal={reveal} />}
+            {(kind === 'tf' || kind === 'yn') && (
+              <TfItem
+                n={n}
+                item={it.statement ? it : { ...it, statement: content.question }}
+                value={v[it.id]}
+                onChange={(x) => setItem(it.id, x)}
+                reveal={reveal}
+                yesNo={kind === 'yn'}
+              />
+            )}
+            {kind === 'ab' && <AbItem n={n} item={it} value={v[it.id]} onChange={(x) => setItem(it.id, x)} reveal={reveal} />}
+          </div>
+        )
+      }
       return (
         <div className="stack-lg">
           {content.audio && audioFor(content.audio, `${sid}.${spec.id}`)}
+          {content.question && <div className="card sunk pad-sm bold de">{content.question}</div>}
           {content.text && <ExamText text={content.text} />}
           {content.texts?.map((t, i) => <ExamText key={i} text={t} />)}
-          {content.items.map((it, i) => (
-            <div key={it.id} className="stack-sm">
-              {it.audio && audioFor(it.audio, it.id)}
-              {spec.type === 'mc' && <McItem n={i + 1} item={it} value={v[it.id]} onChange={(x) => setItem(it.id, x)} reveal={reveal} />}
-              {(spec.type === 'tf' || spec.type === 'yn') && (
-                <TfItem n={i + 1} item={it} value={v[it.id]} onChange={(x) => setItem(it.id, x)} reveal={reveal} yesNo={spec.type === 'yn'} />
-              )}
-              {spec.type === 'ab' && <AbItem n={i + 1} item={it} value={v[it.id]} onChange={(x) => setItem(it.id, x)} reveal={reveal} />}
+          {content.items?.map(item)}
+          {content.groups?.map((g, gi) => (
+            <div key={gi} className="stack">
+              {g.audio && audioFor(g.audio, `${sid}.${spec.id}.${gi}`)}
+              {g.text && <ExamText text={g.text} />}
+              {g.items.map(item)}
             </div>
           ))}
+        </div>
+      )
+    }
+    case 'who':
+      return (
+        <div className="stack-lg">
+          {content.audio && audioFor(content.audio, `${sid}.${spec.id}`)}
+          {content.prompt && <div className="small bold de">{content.prompt}</div>}
+          <MatchPart part={content} value={v} onChange={onChange} reveal={reveal} allowX={false} />
         </div>
       )
     case 'match':
@@ -341,7 +380,10 @@ function PartView({ sid, spec, content, value, onChange, reveal, mode, plays, on
       return <RequestsPart content={content} value={v} onChange={onChange} />
     case 'monologue':
       return <MonologuePart content={content} value={v} onChange={onChange} />
+    case 'presentation':
+      return <MonologuePart content={content} value={v} onChange={onChange} slides />
     case 'plan':
+    case 'discussion':
       return <PlanPart content={content} value={v} onChange={onChange} />
     default:
       return null
@@ -358,7 +400,7 @@ function PartScore({ spec, content, value }) {
           {g.raw} / {g.max} richtig
         </span>
       </div>
-      {content.audio || content.items?.some((i) => i.audio) ? (
+      {content.audio || content.items?.some((i) => i.audio) || content.groups?.some((g) => g.audio) ? (
         <div className="feedback-body small">The transcripts are shown under each recording now.</div>
       ) : null}
     </div>
@@ -367,17 +409,20 @@ function PartScore({ spec, content, value }) {
 
 /* ── After a section ─────────────────────────────────────────────────────── */
 
-function SectionResult({ sid, sSpec, sContent, result, answers, mode, isLast, onNext }) {
+function SectionResult({ sid, sSpec, sContent, result, answers, mode, isLast, onNext, fmt }) {
   const [review, setReview] = useState(false)
+  const SP = sectionPointsOf(fmt)
   return (
     <div className="stack-lg">
       <div className="celebrate stack">
-        <ScoreRing value={result.points / SECTION_POINTS} sub={`${result.points} / ${SECTION_POINTS}`} />
+        <ScoreRing value={result.points / SP} sub={`${result.points} / ${SP}`} />
         <h2 style={{ marginTop: 'var(--s4)' }}>
-          {sSpec.title}: {result.points >= SECTION_POINTS * 0.6 ? 'auf Kurs zum Bestehen ✓' : 'noch nicht ganz'}
+          {sSpec.title}: {sectionPassed(fmt, result.points) ? (fmt.passPerSection ? 'bestanden ✓' : 'auf Kurs zum Bestehen ✓') : 'noch nicht ganz'}
         </h2>
         <p className="small dim">
-          60% ({(SECTION_POINTS * 0.6).toFixed(0)} points) is the level you need on average to pass.
+          {fmt.passPerSection
+            ? `${fmt.passPerSection} of ${SP} points passes this module.`
+            : `60% (${(SP * 0.6).toFixed(0)} points) is the level you need on average to pass.`}
         </p>
       </div>
 
@@ -427,7 +472,7 @@ function SectionResult({ sid, sSpec, sContent, result, answers, mode, isLast, on
         </div>
       )}
 
-      {NEXT_STEP[sid] && result.points < SECTION_POINTS * 0.8 && (
+      {NEXT_STEP[sid] && result.points < SP * 0.8 && (
         <div className="card sunk stack-sm">
           <div className="sec-title">To improve {sSpec.title}</div>
           <div className="row-wrap">
@@ -450,16 +495,30 @@ function SectionResult({ sid, sSpec, sContent, result, answers, mode, isLast, on
 /* ── Final report ────────────────────────────────────────────────────────── */
 
 function Report({ fmt, exam, results, minutes }) {
+  const SP = sectionPointsOf(fmt)
+  const modular = !!fmt.passPerSection
   const total = totalOf(results)
   const v = verdict(total)
+  const passed = examPassed(fmt, results)
+  const passedCount = fmt.order.filter((s) => sectionPassed(fmt, results[s]?.points ?? 0)).length
   const weakest = fmt.order.reduce((w, s) => (!w || (results[s]?.points ?? 0) < (results[w]?.points ?? 0) ? s : w), null)
   return (
     <div className="stack-lg">
       <div className="celebrate stack">
-        <ScoreRing value={total / 100} sub={`${total} / 100`} />
-        <h2 style={{ marginTop: 'var(--s4)' }}>{total >= PASS_MARK ? 'Bestanden! 🎉' : 'Noch nicht bestanden'}</h2>
+        {modular ? (
+          <ScoreRing value={passedCount / fmt.order.length} sub={`${passedCount} / ${fmt.order.length} Module`} />
+        ) : (
+          <ScoreRing value={total / 100} sub={`${total} / 100`} />
+        )}
+        <h2 style={{ marginTop: 'var(--s4)' }}>{passed ? 'Bestanden! 🎉' : modular && passedCount ? `${passedCount} von ${fmt.order.length} Modulen bestanden` : 'Noch nicht bestanden'}</h2>
         <p className="small dim">
-          {fmt.name} · {exam.title} · {minutes} min · <span style={{ color: `var(--${v.tone})` }}>{v.label}</span> ({v.en})
+          {fmt.name} · {exam.title} · {minutes} min
+          {!modular && (
+            <>
+              {' · '}
+              <span style={{ color: `var(--${v.tone})` }}>{v.label}</span> ({v.en})
+            </>
+          )}
         </p>
       </div>
 
@@ -474,14 +533,20 @@ function Report({ fmt, exam, results, minutes }) {
                   {sp.icon} {sp.title}
                 </span>
                 <span>
-                  {r?.points ?? 0} / {SECTION_POINTS}
+                  {r?.points ?? 0} / {SP}
+                  {modular && (sectionPassed(fmt, r?.points ?? 0) ? ' ✓' : ' ✗')}
                 </span>
               </div>
-              <Bar value={(r?.points ?? 0) / SECTION_POINTS} tone={(r?.points ?? 0) >= SECTION_POINTS * 0.6 ? 'ok' : 'warn'} />
+              <Bar value={(r?.points ?? 0) / SP} tone={sectionPassed(fmt, r?.points ?? 0) ? 'ok' : 'warn'} />
             </div>
           )
         })}
-        <div className="tiny dim">Pass mark: {PASS_MARK} of 100. Writing and speaking scores are your own assessment.</div>
+        <div className="tiny dim">
+          {modular
+            ? `Each module is passed on its own with ${fmt.passPerSection} of ${SP} points — in the real exam you can resit single modules.`
+            : `Pass mark: ${PASS_MARK} of 100.`}{' '}
+          Writing and speaking scores are your own assessment.
+        </div>
       </div>
 
       {weakest && NEXT_STEP[weakest] && (

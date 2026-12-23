@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useProgress } from '../store/progress.jsx'
-import { MODELS, testKey, aiReady } from '../engine/ai.js'
+import { MODELS, modelOf, testKey, aiReady } from '../engine/ai.js'
+import { lessons, levelsIn } from '../content/index.js'
 import { hasGermanVoice, germanVoiceName, ttsSupported, speak, sttSupported } from '../lib/speech.js'
 import { Card, Section, ToggleRow, Modal, Pill } from '../ui/primitives.jsx'
 import { useSync } from '../store/sync.jsx'
@@ -103,6 +104,27 @@ export default function Settings() {
               onChange={(e) => dispatch({ type: 'profile', patch: { name: e.target.value } })}
               placeholder="Your first name"
             />
+          </div>
+          <div className="field">
+            <label className="label" htmlFor="startlevel">
+              Starting level
+            </label>
+            <select
+              id="startlevel"
+              className="select"
+              value={state.profile.level}
+              onChange={(e) => dispatch({ type: 'profile', patch: { level: e.target.value } })}
+            >
+              {levelsIn(lessons).map((l) => (
+                <option key={l} value={l}>
+                  {l}
+                </option>
+              ))}
+            </select>
+            <div className="tiny dim" style={{ marginTop: 6 }}>
+              Your next lesson, drills and review start here. Lower levels stay open, and nothing you
+              have done is lost.
+            </div>
           </div>
           <div className="field">
             <label className="label" htmlFor="goal">
@@ -294,7 +316,7 @@ export default function Settings() {
             <select
               id="model"
               className="select"
-              value={s.aiModel}
+              value={modelOf(s)}
               onChange={(e) => set({ aiModel: e.target.value })}
             >
               {MODELS.map((m) => (
