@@ -32,7 +32,7 @@ npm run dev      # http://localhost:5173
 | **Grammar** | 46 short topics — a brief explanation, then immediate practice. |
 | **Reading / Listening** | Level-appropriate texts (tap any word for its meaning) and audio scenes with adjustable speed. |
 | **Numbers & time** | Zahlen, Uhrzeit, Preise, Datum, Telefonnummern — hear *Viertel vor acht* and type 7:45, or see 3,99 € and write it out. Generated, so it never runs out; adapts as you go. |
-| **Exam prep** | Mock exams in the format of the **Goethe-Zertifikat A1 (Start Deutsch 1)** and **A2** — two full Modelltests per level, all four sections, real timing and audio play limits. Take a whole exam or practise one section. |
+| **Exam prep** | Mock exams in the format of the **Goethe-Zertifikat A1 (Start Deutsch 1)**, **A2** and **B1** — two full Modelltests per level, all four sections, real timing and audio play limits. Take a whole exam or practise one section. |
 | **Progress** | Per-skill accuracy, weak grammar topics, recurring mistakes, memory strength. |
 | **Sync** | Optional: keep phone and laptop in step through a secret Gist in your own GitHub account. |
 
@@ -68,15 +68,18 @@ every part the task type, item count and how often audio may be played.
 `src/content/exams/` holds the **items** only, and `check-exams.mjs` proves each file
 matches its format exactly.
 
-| | A1 · Start Deutsch 1 | A2 |
-| --- | --- | --- |
-| Order | Hören → Lesen → Schreiben → Sprechen | Lesen → Hören → Schreiben → Sprechen |
-| Hören | 6 a/b/c (2×) · 4 richtig/falsch (1×) · 5 a/b/c (2×) | 5 a/b/c (2×) · 5 matching (1×) · 5 a/b/c (1×) · 5 ja/nein (2×) |
-| Lesen | 5 richtig/falsch · 5 ad a/b · 5 signs richtig/falsch | 5 article · 5 directory · 5 e-mail · 5 ads matching (one x) |
-| Schreiben | form (5 gaps) · message ≈ 30 words | message 20–30 words · formal e-mail 30–40 words |
-| Sprechen | introduce yourself · word cards · requests | question cards · talk about yourself · plan together |
+| | A1 · Start Deutsch 1 | A2 | B1 |
+| --- | --- | --- | --- |
+| Order | Hören → Lesen → Schreiben → Sprechen | Lesen → Hören → Schreiben → Sprechen | Lesen → Hören → Schreiben → Sprechen |
+| Hören | 6 a/b/c (2×) · 4 richtig/falsch (1×) · 5 a/b/c (2×) | 5 a/b/c (2×) · 5 matching (1×) · 5 a/b/c (1×) · 5 ja/nein (2×) | 5 texts with 2 tasks each (2×) · 5 a/b/c (1×) · 7 richtig/falsch (1×) · 8 who says what (2×) |
+| Lesen | 5 richtig/falsch · 5 ad a/b · 5 signs richtig/falsch | 5 article · 5 directory · 5 e-mail · 5 ads matching (one x) | 6 blog richtig/falsch · 6 press a/b/c · 7 ads matching (one x) · 7 opinions ja/nein · 4 rules a/b/c |
+| Schreiben | form (5 gaps) · message ≈ 30 words | message 20–30 words · formal e-mail 30–40 words | informal e-mail ≈ 80 words · opinion ≈ 80 words · formal message ≈ 40 words |
+| Sprechen | introduce yourself · word cards · requests | question cards · talk about yourself · plan together | plan together · present a topic (5 slides) · feedback and questions |
 
-Each section is scored out of 25, as in the real exam; 60 of 100 passes. Listening,
+A1 and A2: each section is scored out of 25, as in the real exam, and 60 of 100 passes.
+B1 is modular: each of the four modules has 100 points and is passed on its own with 60.
+
+Listening,
 reading and the form are marked automatically. Messages and speaking are self-assessed
 against the task points and a model answer; the error checker marks the classic mistakes,
 and with an API key the AI tutor gives examiner-style feedback on writing.
@@ -142,7 +145,7 @@ src/
     conversation.js branching dialogue engine
     planner.js      "what should I do today?"
     numbers.js      generated numbers / time / price / date drills
-    exam.js         Goethe A1 & A2 formats and scoring
+    exam.js         Goethe A1, A2 & B1 formats and scoring
     merge.js        two-device progress merge for sync
     ai.js           optional Anthropic adapter
   ui/             reusable components (Exercise, Chat, VocabCard, …)
@@ -190,12 +193,13 @@ npm run check      # validate + test + build
 | --- | --- |
 | `test-engine.mjs` | The error checker catches the classic mistakes and stays silent on correct German; grading is forgiving about case, punctuation and umlaut spelling; SRS intervals behave; a conversation can always be driven to its end. |
 | `check-answerable.mjs` | **Every** exercise accepts its own model answer. Catches an `order` exercise whose tokens can't spell the answer, or a `blank` whose answer isn't among its options — bugs where a learner answers perfectly and is told they're wrong. |
-| `check-false-positives.mjs` | Runs the error checker over every German sentence in the content. All of it is correct German, so anything flagged is a false positive. Budget: 1%. |
+| `check-false-positives.mjs` | Runs the error checker over every German sentence in the content. All of it is correct German, so anything flagged is a false positive. Budget: 1%. It also checks `everyday-german.txt` — ordinary sentences the app does not contain — with no tolerance at all. |
 | `check-numbers.mjs` | Number words, ordinals, clock readings, prices and dates are correct German, the parsers accept every sensible format, and 5,000 generated items each accept their own answer. |
 | `check-exams.mjs` | Every mock exam matches its format, every answer key is valid, model texts hit the word range and cover every point, and the checker stays silent on all exam German. |
 | `check-sync.mjs` | Merging two diverged devices loses nothing, double-counts nothing, and settles — merging again, or in the other order, changes nothing. |
+| `check-app.mjs` | Every route really renders, for learners starting at A1, A2 and B1; the chosen start level is honoured everywhere; and "n due" always equals what the review contains. |
 
-The last one matters most. A tutor that marks correct German as wrong destroys
+`check-false-positives.mjs` matters most. A tutor that marks correct German as wrong destroys
 trust faster than one that misses a mistake, so the checker is written to
 under-report: it only fires on errors it can identify with high confidence.
 

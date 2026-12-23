@@ -243,8 +243,17 @@ function finiteAt(tokens, i) {
     const lastTok = tokens[tokens.length - 1] || ''
     if (!/\?$/.test(lastTok)) return null
   }
+  // "Spiele geben Sie am Schalter ab" — with the verb right behind it, the
+  // capitalised word is the noun, not a second verb.
+  if (i === 0 && capitalised) {
+    const next = strip(tokens[1] || '')
+    if (next && next[0] === next[0].toLowerCase() && FINITE.has(fold(next))) return null
+  }
   return FINITE.get(fold(raw)) || null
 }
+
+/** Auxiliaries of the perfect and the passive. */
+const AUX = /^(habe|hast|hat|haben|habt|hatte|hattest|hatten|hattet|bin|bist|ist|sind|seid|war|warst|waren|wart)$/i
 
 /** An -en form sitting at the end of a clause is an infinitive, not a 2nd verb. */
 function isTrailingInfinitive(tokens, i) {
@@ -342,7 +351,12 @@ RULES.push((s) => {
         break
       }
     }
-    if (vp <= 1) continue // already correct, or a yes/no question
+    // "Ich selbst habe …", "Wir alle wissen …" — still one element before the verb.
+    const second = fold(strip(toks[1]))
+    if (vp <= (['selbst', 'alle', 'beide'].includes(second) ? 2 : 1)) continue // correct, or a question
+    // "Wir proben mittwochs und spielen im Sommer": the first verb is one we do
+    // not know, and the one we found belongs to the clause after the conjunction.
+    if (toks.slice(1, vp).some((t) => COORDINATORS.includes(fold(strip(t))))) continue
 
     // The verb must agree with that pronoun, or it is not the clause's verb.
     const verb = strip(toks[vp])
@@ -368,7 +382,7 @@ RULES.push((s) => {
     // A modal or werden licenses a second verb (an infinitive) in the clause.
     if (toks.some((t) => MODALS.has(fold(strip(t))))) continue
     // Perfect / passive: auxiliary + participle is two verbs by design.
-    const hasAux = toks.some((t) => /^(habe|hast|hat|haben|habt|bin|bist|ist|sind|seid|war|warst|waren|wart)$/i.test(strip(t)))
+    const hasAux = toks.some((t) => AUX.test(strip(t)))
     const hasPart = toks.some((t) => PARTICIPLE.test(strip(t)))
     if (hasAux && hasPart) continue
     // zu + Infinitiv
@@ -402,13 +416,16 @@ RULES.push((s) => {
       if (!isSubjectPronoun(toks, i)) continue
       // "Meine Frau und ich kochen…" — a coordinated subject is plural, so the
       // pronoun alone does not decide the verb form.
-      if (i > 0 && COORDINATORS.includes(fold(strip(toks[i - 1])))) continue
+      if (i > 0 && [...COORDINATORS, 'noch'].includes(fold(strip(toks[i - 1])))) continue
       const person = PERSON_OF[p]
       const nextRaw = strip(toks[i + 1])
       const cands = finiteAt(toks, i + 1)
       if (!cands) continue
       // "…weil ich arbeiten muss" — arbeiten is an infinitive under muss.
       if (isGovernedInfinitive(toks, i + 1)) continue
+      // "Hast du gehört …", "… weil ich schon bezahlt habe" — a participle that
+      // happens to look like the er-form.
+      if (PARTICIPLE.test(nextRaw) && toks.some((t, j) => j !== i + 1 && AUX.test(strip(t)))) continue
       if (cands.some((c) => c.person === person)) continue
       // Wrong person: propose the right form of the same infinitive.
       const inf = cands[0].inf
@@ -429,9 +446,12 @@ RULES.push((s) => {
   return out.length ? out : null
 })
 
-/** "Ich habe 25 Jahre" — age uses sein, not haben. */
+/**
+ * "Ich habe 25 Jahre (alt)" — age uses sein, not haben. Only when nothing else
+ * follows: "Ich habe 25 Jahre in Berlin gewohnt" is a duration.
+ */
 RULES.push((s) => {
-  const m = s.match(/\b(habe|hast|hat|haben|habt)\b[^.]*\b(\d{1,3})\s*(jahre?|jahren)\b/i)
+  const m = s.match(/\b(habe|hast|hat|haben|habt)\b[^.,]*\b(\d{1,3})\s*(jahre?|jahren)(\s+alt\b|\s*[.!?]?\s*$)/i)
   if (!m) return null
   return issue(
     'alter',
@@ -447,13 +467,14 @@ RULES.push((s) => {
 
 /** kommen von <country> → kommen aus <country>. */
 RULES.push((s) => {
-  const m = s.match(/\b(komme|kommst|kommt|kommen)\b\s+von\b/i)
+  // Only before a bare name: "Ich komme von der Arbeit" is perfectly right.
+  const m = s.match(/\b([Kk]omme|[Kk]ommst|[Kk]ommt|[Kk]ommen)\s+(?:(?:du|er|sie|Sie|ihr)\s+)?von(?=\s+[A-ZÄÖÜ])/)
   if (!m) return null
   return issue(
     'praeposition',
     'prepositions',
     m[0],
-    `${m[1]} aus`,
+    m[0].replace(/von$/, 'aus'),
     'With countries and cities, **kommen** takes **aus**: *Ich komme **aus** Indien.*',
     3,
   )
@@ -474,12 +495,14 @@ RULES.push((s) => {
 })
 
 /** nach Hause vs zu Hause. */
-RULES.push((s) => {
-  if (!/\bzu\s+hause\b/i.test(s)) return null
-  if (!/\b(gehe|gehst|geht|gehen|fahre|fährst|fährt|fahren|komme|kommst|kommt|kommen)\b/i.test(s))
-    return null
+RULES.push((sentence) => {
+  // Clause by clause: "Kommst du mit, oder bleibst du zu Hause?" is fine.
+  const s = clauses(sentence)
+    .map((toks) => toks.join(' '))
+    .find((c) => /\bzu\s+hause\b/i.test(c) && /\b(gehe|gehst|geht|gehen|fahre|fährst|fährt|fahren|komme|kommst|kommt|kommen)\b/i.test(c))
+  if (!s) return null
   // *ankommen* takes zu/bei, not nach: "Ich komme um sechs zu Hause an."
-  if (/\ban\b\s*[.!?]?\s*$/i.test(s) || /\bange?kommen\b/i.test(s)) return null
+  if (/\ban\b\s*[.,!?]?\s*$/i.test(s) || /\bange?kommen\b/i.test(s)) return null
   return issue(
     'nach-zu',
     'prepositions',
@@ -567,7 +590,7 @@ RULES.push((s, opts) => {
 
 /** Subordinate clause: verb goes to the end after weil / dass / wenn … */
 RULES.push((s) => {
-  const m = s.match(/,\s*(weil|dass|wenn|obwohl|damit|ob)\s+([^.,!?]+)/i)
+  const m = s.match(/,\s*(weil|dass|wenn|obwohl|damit|ob)\s+([^.,!?:;–—]+)/i)
   if (!m) return null
   const conj = m[1].toLowerCase()
   const clause = m[2].trim().split(/\s+/)

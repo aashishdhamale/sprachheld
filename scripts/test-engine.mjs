@@ -33,8 +33,14 @@ function hasTag(issues, tag) {
 const CATCH = [
   ['Ich bin aus Indien komme.', 'zwei-verben'],
   ['Ich morgen fahre nach Berlin.', 'wortstellung'],
+  ['Ich selbst morgen fahre nach Berlin.', 'wortstellung'],
   ['Ich habe 25 Jahre alt.', 'alter'],
   ['Ich komme von Indien.', 'praeposition'],
+  ['Kommst du von Italien?', 'praeposition'],
+  ['Ich habe 25 Jahre.', 'alter'],
+  ['Ich bin müde und gehe jetzt zu Hause.', 'nach-zu'],
+  ['Ich glaube, dass er ist krank.', 'nebensatz'],
+  ['Ich glaube, dass du bestellt ein Taxi.', 'konjugation'],
   ['Du bin müde.', 'konjugation'],
   ['Ich habe nicht ein Auto.', 'negation'],
   ['Ich fahre mit den Bus.', 'dativ'],
@@ -84,6 +90,10 @@ const QUIET = [
   'Ja, mit ihr muss ich auf jeden Fall noch einmal sprechen.',
   'Wir wollten zusammen essen gehen.',
   'Ich glaube, ich lade sie am Samstag ein — und diesmal bin ich pünktlich!',
+  // The verb of the clause after "und", and a pronoun with selbst/alle.
+  'Wir proben mittwochs und spielen im Sommer vor Publikum.',
+  'Ich selbst habe letztes Jahr Schuhe bestellt.',
+  'Wir alle müssen am Samstag arbeiten.',
 ]
 
 for (const s of QUIET) {

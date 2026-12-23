@@ -298,12 +298,13 @@ export function ToggleRow({ label, hint, value, onChange }) {
 
 /* ── Score ring ──────────────────────────────────────────────────────────── */
 
-export function ScoreRing({ value = 0, sub }) {
+/** `main` replaces the percentage when the ring counts something else. */
+export function ScoreRing({ value = 0, main, sub }) {
   const pct = Math.round(value * 100)
   return (
     <div className="score-ring" style={{ '--pct': pct }}>
       <div style={{ textAlign: 'center' }}>
-        <div style={{ fontSize: '1.5rem', fontWeight: 750, lineHeight: 1 }}>{pct}%</div>
+        <div style={{ fontSize: '1.5rem', fontWeight: 750, lineHeight: 1 }}>{main ?? `${pct}%`}</div>
         {sub && <div className="tiny dim">{sub}</div>}
       </div>
     </div>

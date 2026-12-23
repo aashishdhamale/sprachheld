@@ -506,7 +506,7 @@ function Report({ fmt, exam, results, minutes }) {
     <div className="stack-lg">
       <div className="celebrate stack">
         {modular ? (
-          <ScoreRing value={passedCount / fmt.order.length} sub={`${passedCount} / ${fmt.order.length} Module`} />
+          <ScoreRing value={passedCount / fmt.order.length} main={`${passedCount} / ${fmt.order.length}`} sub="Module" />
         ) : (
           <ScoreRing value={total / 100} sub={`${total} / 100`} />
         )}

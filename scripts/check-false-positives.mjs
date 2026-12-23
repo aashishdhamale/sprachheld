@@ -115,6 +115,19 @@ function collectExercises(list, where) {
   }
 }
 
+/* ── Everyday German from outside the lessons ────────────────────────────── */
+
+// The content only proves the checker right about sentences we already wrote.
+// Learners type other things, so this list holds ordinary German the app does
+// not contain. It is checked with no tolerance at all.
+const everyday = fs
+  .readFileSync(path.resolve(process.cwd(), 'scripts', 'everyday-german.txt'), 'utf8')
+  .split(/\r?\n/)
+  .filter(Boolean)
+const everydayHits = everyday
+  .map((text) => ({ text, issues: checkGerman(text, { lexicon }) }))
+  .filter((h) => h.issues.length)
+
 /* ── Scan ────────────────────────────────────────────────────────────────── */
 
 const hits = []
@@ -149,6 +162,12 @@ if (byTag.size) {
     console.log(`\n  … and ${hits.length - show.length} more (use --all)`)
   }
   console.log('')
+}
+
+console.log(`  Everyday sentences: ${everydayHits.length} of ${everyday.length} wrongly flagged`)
+if (everydayHits.length) {
+  for (const h of everydayHits) console.log(`  · "${h.text}" → ${h.issues.map((i) => `${i.tag}: ${i.wrong}`).join(' | ')}`)
+  process.exit(1)
 }
 
 if (rate > MAX_RATE) {
