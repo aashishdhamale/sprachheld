@@ -231,6 +231,18 @@ kbd {
 .grid-2 {
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
 }
+.pack-grid {
+  display: grid;
+  gap: var(--s3);
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+}
+.pack-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: inherit;
+  text-decoration: none;
+}
 .grid-3 {
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
 }

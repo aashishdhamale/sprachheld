@@ -117,4 +117,5 @@ src/content/lessons/<level>-l<nn>.js        the lesson itself
 src/content/conversations/<level>-l<nn>.js  its scenario(s)
 src/content/readings/<level>-l<nn>.js       its reading text (A1 L01+ onward)
 src/content/listenings/<level>-l<nn>.js     its listening
+src/content/vocab/wb-<pack>.js              a topic word pack (belongs to no lesson, see SCHEMA.md)
 ```

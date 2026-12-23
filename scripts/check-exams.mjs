@@ -19,6 +19,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { FORMATS, wordCount, hasGreetingAndClose, pointLooksCovered, partItems } from '../src/engine/exam.js'
+import { buildLexicon } from '../src/engine/lexicon.js'
 import { matchesAny } from '../src/lib/text.js'
 import { checkGerman } from '../src/engine/checker.js'
 
@@ -41,12 +42,7 @@ async function loadDir(dir) {
 
 const exams = await loadDir('exams')
 const vocab = await loadDir('vocab')
-const lexicon = new Map()
-for (const v of vocab) {
-  if (!v.de) continue
-  lexicon.set(v.de, v)
-  lexicon.set(v.de.toLowerCase(), v)
-}
+const lexicon = buildLexicon(vocab)
 
 const sentences = []
 const add = (text, where) => {

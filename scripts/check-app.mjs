@@ -72,6 +72,38 @@ const merged = merge.mergeStates({ srs: {} }, { srs: cards })
 ok('sync does not bring ghost cards back', !Object.keys(merged.srs).some(srs.isGhostCard))
 ok('…and still settles', merge.syncFingerprint(merge.mergeStates(merged, { srs: cards })) === merge.syncFingerprint(merged))
 
+/* ── Word packs ── */
+const { packs } = content
+ok('every pack has words', packs.length === 24 && packs.every((p) => p.words.length >= 9), packs.map((p) => `${p.id} ${p.words.length}`).join(' '))
+const fresh = (level, extra = {}) => ({ profile: { level }, lessons: {}, srs: {}, vocab: {}, ...extra })
+for (const level of ['A1', 'A2', 'B1']) {
+  const s = planner.suggestWords(fresh(level))
+  ok(`${level} learner gets eight ${level} words`, s?.words.length === 8 && s.words.every((w) => w.level === level))
+  ok(`${level}: the plan offers them`, planner.dailyPlan(fresh(level)).items.some((i) => i.key === 'words'))
+}
+for (const p of packs) ok(`${p.id}: an A1 learner is never stuck`, planner.newWords(fresh('A1'), p, 8, true).length === 8 || p.words.length < 8 || p.words.length === planner.newWords(fresh('A1'), p, 999, true).length)
+ok('harder words come after one’s own level', planner.newWords(fresh('A1'), packs.find((p) => p.id === 'verbs'), 999, true).at(-1).level === 'B1')
+const verbs = packs.find((p) => p.id === 'verbs')
+const met = (words) => Object.fromEntries(words.map((w) => [`v:${w.id}`, srs.newCard()]))
+ok('nothing above the learner’s level', planner.newWords(fresh('A1'), verbs, 999).every((w) => w.level === 'A1'))
+ok('known words are not new', !planner.newWords(fresh('A1', { vocab: { [verbs.words[0].id]: { known: true } } }), verbs).includes(verbs.words[0]))
+ok('after today’s words the plan stops asking', !planner.dailyPlan(fresh('A1', { srs: met(verbs.words.slice(0, 8)) })).items.some((i) => i.key === 'words'))
+const yesterday = Object.fromEntries(Object.entries(met(verbs.words.slice(0, 8))).map(([k, c]) => [k, { ...c, seen: c.seen - 1 }]))
+ok('tomorrow it continues the same pack', planner.suggestWords(fresh('A1', { srs: yesterday })).words[0] === verbs.words[8])
+{
+  const c = srs.schedule(undefined, 0)
+  const sum = srs.summarize({ 'v:x': c })
+  ok('a word answered wrong counts as started', sum.neu === 0 && sum.learning === 1)
+}
+ok('all words met → no suggestion', planner.suggestWords(fresh('A1', { srs: met(packs.flatMap((p) => p.words)) })) === null)
+for (const p of packs) {
+  const bad = p.words.filter((w) => {
+    const o = planner.quizOptions(w, p.words)
+    return o.length !== 4 || new Set(o.map((x) => x.id)).size !== 4 || !o.includes(w)
+  })
+  ok(`${p.id}: every word makes a four-way question`, !bad.length, bad.map((w) => w.de).join(', '))
+}
+
 /* ── What the AI tutor is sent ── */
 const api = ai.toApiMessages([
   { role: 'bot', de: 'Hallo!' },
@@ -103,7 +135,7 @@ for (const r of router.ROUTES) {
   } else if (r.pattern.includes(':id')) for (const id of idFor[r.name]) urls.push(r.pattern.replace(':id', id))
   else urls.push(r.pattern.replace(/:\w+/g, (m) => fill[m]))
 }
-urls.push('/nowhere')
+urls.push(...packs.map((p) => `/vocab?pack=${p.id}`))
 
 async function render(url, profile, extra = {}) {
   store.set('sprachheld.v1', JSON.stringify({ profile: { name: 'Alex', onboarded: true, ...profile }, ...extra }))
@@ -120,15 +152,31 @@ async function render(url, profile, extra = {}) {
   }
 }
 
+// Every link on every page must lead somewhere: link → first page it was seen on.
+const links = new Map()
+const NO_PAGE = 'There is no page at'
+const collect = (url, html) => {
+  for (const [, raw] of html.matchAll(/href="#([^"]*)"/g)) {
+    const to = raw.replace(/&amp;/g, '&')
+    if (!links.has(to)) links.set(to, url)
+  }
+}
 for (const url of urls) {
   const { html, error } = await render(url, { level: 'A1' })
-  ok(`renders ${url}`, !error && html.length > 200, error?.message)
+  ok(`renders ${url}`, !error && html.length > 200 && !html.includes(NO_PAGE), error?.message || 'page not found')
+  collect(url, html)
 }
+for (const p of packs) {
+  const { html } = await render(`/vocab?pack=${p.id}`, { level: 'B1' })
+  ok(`pack ${p.id} opens a session`, html.includes('Show answer'))
+}
+ok('an unknown address says so', (await render('/nowhere', { level: 'A1' })).html.includes(NO_PAGE))
 const texts = { A2: 'Travel and booking', B1: 'Meetings and workplace talk' }
 for (const level of ['A2', 'B1']) {
   for (const url of ['/', '/learn', '/practice', '/exam', '/review', '/settings', '/progress']) {
     const { html, error } = await render(url, { level }, { srs: cards })
     ok(`renders ${url} for a ${level} start`, !error, error?.message)
+    collect(url, html)
     if (url === '/' || url === '/learn') ok(`${url} offers the first ${level} lesson`, html.includes(texts[level]))
   }
 }
@@ -137,11 +185,14 @@ for (const level of ['A2', 'B1']) {
   ok('onboarding renders', !error && html.includes('Sprachheld'), error?.message)
 }
 
+for (const [to, from] of links) ok(`link ${to}`, router.parse(to).name !== 'notfound', `dead link on ${from}`)
+ok('links were found', links.size > 100, String(links.size))
+
 await vite.close()
 console.log()
 if (failed) {
   console.log(`  ✗ ${failed} app check(s) failed, ${passed} passed`)
   process.exit(1)
 }
-console.log(`  ✓ all ${passed} app checks passed · ${urls.length} routes rendered`)
+console.log(`  ✓ all ${passed} app checks passed · ${urls.length} routes rendered · ${links.size} links followed`)
 process.exit(0)

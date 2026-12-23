@@ -125,6 +125,16 @@ export function inlineMarkup(text) {
   return parts
 }
 
+/** A new array in random order. */
+export function shuffle(list) {
+  const a = list.slice()
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[a[i], a[j]] = [a[j], a[i]]
+  }
+  return a
+}
+
 /** Deterministic shuffle so a re-render does not reorder the options. */
 export function seededShuffle(arr, seedStr) {
   let h = 2166136261

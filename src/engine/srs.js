@@ -116,7 +116,8 @@ export function summarize(srs, today = dayNumber(), kind = 'v') {
   let due = 0
   for (const [cid, card] of Object.entries(srs || {})) {
     if (!cid.startsWith(kind + ':')) continue
-    if (!card.reps) neu++
+    // Got it wrong is not the same as never seen it.
+    if (!card.reps && !card.lapses) neu++
     else if (card.int < 3) learning++
     else if (card.int < 21) young++
     else mature++

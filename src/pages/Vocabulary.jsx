@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react'
-import { vocab, vocabByTopic, levelsIn } from '../content/index.js'
+import { vocab, vocabByTopic, levelsIn, packs } from '../content/index.js'
 import { useProgress } from '../store/progress.jsx'
 import { href } from '../lib/router.js'
 import { cardId, strength, summarize, dueCount } from '../engine/srs.js'
 import { fold } from '../lib/text.js'
 import { dayNumber } from '../lib/storage.js'
 import { VocabRow, VocabDetail, Flashcard } from '../ui/VocabCard.jsx'
-import { Empty, Modal, Bar, Card } from '../ui/primitives.jsx'
+import { Empty, Modal, Bar, Card, Section } from '../ui/primitives.jsx'
+import PackSession from '../ui/PackSession.jsx'
 
 const FILTERS = [
   { k: 'all', l: 'All' },
@@ -17,8 +18,58 @@ const FILTERS = [
   { k: 'new', l: 'Not started' },
 ]
 
-export default function Vocabulary() {
+export default function Vocabulary({ packId }) {
   const { state } = useProgress()
+  const pack = packs.find((p) => p.id === packId)
+  if (pack) return <PackSession pack={pack} />
+  return <VocabularyList state={state} />
+}
+
+const FIRST_PACKS = 6
+
+/** The packs in progress first, finished ones last. On a phone all 24 would bury the word list. */
+function PackGrid({ state }) {
+  const [all, setAll] = useState(false)
+  const rows = useMemo(() => {
+    const rank = (r) => (r.met === r.pack.words.length ? 2 : r.met ? 0 : 1)
+    return packs
+      .map((pack) => ({
+        pack,
+        met: pack.words.filter((w) => state.srs[cardId.vocab(w.id)] || state.vocab[w.id]?.known).length,
+      }))
+      .sort((a, b) => rank(a) - rank(b))
+  }, [state.srs, state.vocab])
+
+  return (
+    <Section
+      title="Word packs"
+      action={
+        <button className="btn btn-ghost btn-sm" aria-expanded={all} onClick={() => setAll(!all)}>
+          {all ? 'Show fewer' : `All ${packs.length} packs`}
+        </button>
+      }
+    >
+      <div className="pack-grid">
+        {(all ? rows : rows.slice(0, FIRST_PACKS)).map(({ pack, met }) => (
+          <a key={pack.id} className="card pad-sm pack-card" href={href(`/vocab?pack=${pack.id}`)}>
+            <span className="row" style={{ gap: 8 }}>
+              <span aria-hidden style={{ fontSize: '1.3rem' }}>
+                {pack.icon}
+              </span>
+              <span className="grow small bold">{pack.title}</span>
+            </span>
+            <Bar value={met / pack.words.length} size="sm" tone={met === pack.words.length ? 'ok' : ''} />
+            <span className="tiny dim">
+              {met} / {pack.words.length} words
+            </span>
+          </a>
+        ))}
+      </div>
+    </Section>
+  )
+}
+
+function VocabularyList({ state }) {
   const [q, setQ] = useState('')
   const [level, setLevel] = useState('all')
   const [topic, setTopic] = useState('all')
@@ -40,7 +91,7 @@ export default function Vocabulary() {
       const mark = state.vocab[v.id] || {}
       switch (filter) {
         case 'learning':
-          return card?.reps > 0 && strength(card) < 0.7
+          return (card?.reps > 0 || card?.lapses > 0) && strength(card) < 0.7
         case 'due':
           return card && (card.due ?? 0) <= dayNumber()
         case 'difficult':
@@ -48,7 +99,7 @@ export default function Vocabulary() {
         case 'favorite':
           return !!mark.favorite
         case 'new':
-          return !card?.reps
+          return !card?.reps && !card?.lapses
         default:
           return true
       }
@@ -91,6 +142,8 @@ export default function Vocabulary() {
           <span>✅ {summary.mature} known</span>
         </div>
       </Card>
+
+      <PackGrid state={state} />
 
       <div className="stack-sm">
         <input

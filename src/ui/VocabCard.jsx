@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react'
 import { Speak, Pill, ArticlePill, Bar } from './primitives.jsx'
 import { useProgress } from '../store/progress.jsx'
 import { GRADE, cardId, strength } from '../engine/srs.js'
+import { speak } from '../lib/speech.js'
 
 const GENDER_CLASS = { der: 'gender-der', die: 'gender-die', das: 'gender-das' }
 
@@ -26,10 +27,10 @@ export function Flashcard({ vocab: v, onGrade, showGrades = true, front = 'de' }
   useEffect(() => {
     if (flipped && state.settings.autoSpeak) {
       // Speaking on flip is how you tie sound to meaning.
-      const t = setTimeout(() => {}, 0)
+      const t = setTimeout(() => speak(withArticle(v), { rate: state.settings.rate }), 200)
       return () => clearTimeout(t)
     }
-  }, [flipped, state.settings.autoSpeak])
+  }, [flipped, state.settings.autoSpeak, state.settings.rate, v])
 
   const grade = (g) => {
     dispatch({ type: 'srs', kind: 'v', id: v.id, grade: g })
@@ -90,6 +91,11 @@ export function Flashcard({ vocab: v, onGrade, showGrades = true, front = 'de' }
             {v.plural && (
               <div className="small dim">
                 plural: <strong className="de">{v.plural}</strong>
+              </div>
+            )}
+            {v.forms?.er && v.perfect && (
+              <div className="small dim">
+                er/sie <strong className="de">{v.forms.er}</strong> · <strong className="de">{v.perfect}</strong>
               </div>
             )}
             <div className="card sunk pad-sm" style={{ width: '100%' }}>

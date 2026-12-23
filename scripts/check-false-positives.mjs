@@ -15,6 +15,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { checkGerman } from '../src/engine/checker.js'
+import { buildLexicon } from '../src/engine/lexicon.js'
 
 const ROOT = path.resolve(process.cwd(), 'src', 'content')
 const SHOW_ALL = process.argv.includes('--all')
@@ -48,12 +49,7 @@ const [vocab, grammar, lessons, conversations, readings, listenings] = await Pro
 ])
 
 /** Build the noun lexicon the checker uses at runtime. */
-const lexicon = new Map()
-for (const v of vocab) {
-  if (!v.de) continue
-  lexicon.set(v.de, v)
-  lexicon.set(v.de.toLowerCase(), v)
-}
+const lexicon = buildLexicon(vocab)
 
 /* ── Harvest every German sentence we can find ───────────────────────────── */
 
@@ -162,6 +158,37 @@ if (byTag.size) {
     console.log(`\n  … and ${hits.length - show.length} more (use --all)`)
   }
   console.log('')
+}
+
+/* ── The other direction: real mistakes, with the full word list ─────────── */
+
+const MISTAKES = `Ich fahre mit den Bus.
+Ich gehe mit den Hund spazieren.
+Ich komme mit den Auto.
+Das ist ein Katze.
+Ich habe eine Hund.
+Die Auto ist kaputt.
+Ich trinke ein Tasse Tee.
+Der Buch ist gut.
+Ich kaufe das Hose.
+Wir haben eine Problem.
+Meine Bruder hat ein Firma.
+Ich esse gern obst.
+Ich habe keinen hunger.
+Wir gehen in den wald.
+Das Milch ist kalt.
+Ich brauche ein Lampe.
+Er kommt von Spanien.
+Ich nicht verstehe das.
+Ich heute gehe ins Kino.
+Du hat recht.
+Wir lernt Deutsch.
+Bin müde.`.split('\n')
+const missed = MISTAKES.filter((s) => !checkGerman(s, { lexicon }).length)
+console.log(`  Real mistakes caught: ${MISTAKES.length - missed.length} of ${MISTAKES.length}`)
+if (missed.length) {
+  for (const s of missed) console.log(`  · missed: "${s}"`)
+  process.exit(1)
 }
 
 console.log(`  Everyday sentences: ${everydayHits.length} of ${everyday.length} wrongly flagged`)

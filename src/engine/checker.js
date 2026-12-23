@@ -390,6 +390,10 @@ RULES.push((s) => {
 
     const finite = []
     for (let i = 0; i < toks.length; i++) {
+      // "Das Hemd ist weiß" — the colour, not wissen.
+      if (hasAux && fold(strip(toks[i])) === fold('weiß')) continue
+      // "Deutsch lernen macht Spaß" — the infinitive is the subject.
+      if (/en$/.test(strip(toks[i])) && (FINITE.get(fold(strip(toks[i + 1] || ''))) || []).some((c) => c.person === 2)) continue
       if (finiteAt(toks, i) && !isTrailingInfinitive(toks, i)) finite.push(strip(toks[i]))
     }
     if (finite.length < 2) continue
@@ -518,13 +522,18 @@ RULES.push((s, opts) => {
   const lex = opts.lexicon
   if (!lex) return null
   const out = []
-  const re = /\b(ein|eine|einen|einem|einer|der|die|das|den|dem)\s+([A-ZÄÖÜ][a-zäöüß]+)/g
+  const re = /\b([Ee]in|[Ee]ine|[Ee]inen|[Ee]inem|[Ee]iner|[Dd]er|[Dd]ie|[Dd]as|[Dd]en|[Dd]em)\s+([A-ZÄÖÜ][a-zäöüß]+)/g
   let m
   while ((m = re.exec(s)) !== null) {
     const art = m[1].toLowerCase()
     const noun = m[2]
     const entry = lex.get(noun) || lex.get(fold(noun))
     if (!entry?.article) continue
+    // "den App Store", "das Rock-Konzert": the gender belongs to the last part.
+    // ("ein Tasse Tee" is no compound: there the measure word decides.)
+    if (!MEASURES.has(noun) && /^(\s+[A-ZÄÖÜ][a-zäöüß]|-)/.test(s.slice(re.lastIndex))) continue
+    // "…, weil mir das Spaß macht": das is the subject here, not the article.
+    if (art === 'das' && DAS_MACHT.has(noun)) continue
     const g = entry.article // der | die | das
     const ok = ARTICLE_OK[g] || []
     if (ok.includes(art)) continue
@@ -538,7 +547,7 @@ RULES.push((s, opts) => {
         'artikel',
         'articles',
         `${m[1]} ${noun}`,
-        `${suggest} ${noun}`,
+        `${m[1][0] === m[1][0].toUpperCase() ? capitalise(suggest) : suggest} ${noun}`,
         `**${noun}** is ${GENDER_NAME[g]} — *${g} ${noun}*.`,
         2,
       ),
@@ -546,6 +555,11 @@ RULES.push((s, opts) => {
   }
   return out.length ? out : null
 })
+
+const MEASURES = new Set(['Tasse', 'Flasche', 'Glas', 'Dose', 'Packung', 'Tüte', 'Kilo', 'Liter', 'Stück', 'Portion', 'Kiste', 'Schüssel', 'Teller'])
+
+/** Nouns used without an article after a verb: *das macht Spaß*, *das braucht Zeit*. */
+const DAS_MACHT = new Set(['Spaß', 'Angst', 'Freude', 'Mut', 'Stress', 'Sorgen', 'Hoffnung', 'Zeit', 'Geduld', 'Arbeit', 'Lärm', 'Hunger', 'Durst', 'Glück', 'Sinn'])
 
 const ARTICLE_OK = {
   der: ['der', 'den', 'dem', 'des', 'ein', 'einen', 'einem', 'eines'],
@@ -559,6 +573,20 @@ const SUGGEST = {
 }
 const GENDER_NAME = { der: 'masculine', die: 'feminine', das: 'neuter' }
 
+/**
+ * Small words that are spelled like a noun: *weit weg*, *du hast recht*, *ein
+ * paar Tage*, *junge Leute*. Lower case is right for them, so they are never
+ * reported. (Words the vocabulary itself lists in lower case are found there.)
+ */
+const LOWERCASE_TWINS = new Set(
+  `weg recht paar junge jungen alter alten arm reich laut ernst leid schuld angst dank trotz
+   statt liebe lieben sorge sorgen stimme stimmen spiel koch tanz park ruf kauf fall falle
+   fliege fliegen spinne spinnen dusche schloss laden macht würde mal acht halt fest bar rock
+   ring rose form hut sand wert licht ende enden mittag morgen abend abends rechte linke süße
+   kälte wärme größe feuer regen art wunsch kosten pflanze pflanzen planen reise reisen suche
+   suchen frage fragen antworte ruhe hoffe übe kreis note noten`.split(/\s+/),
+)
+
 /** German nouns are capitalised. Only flag words we know are nouns. */
 RULES.push((s, opts) => {
   const lex = opts.lexicon
@@ -570,6 +598,7 @@ RULES.push((s, opts) => {
     if (!w || w[0] !== w[0].toLowerCase()) continue
     const entry = lex.get(capitalise(w))
     if (!entry || entry.pos !== 'noun') continue
+    if (LOWERCASE_TWINS.has(w) || (lex.get(w) && lex.get(w).pos !== 'noun')) continue
     // Many nouns share a spelling with a verb form — die Stelle / ich stelle,
     // die Frage / ich frage. Next to a subject pronoun the word is the verb.
     const pron = (t) => ['ich', 'du', 'er', 'sie', 'es', 'wir', 'ihr', 'man'].includes(fold(strip(t || '')))
@@ -623,11 +652,12 @@ function dativePluralFollows(rest, lex) {
     .split(/\s+/)
     .slice(0, 3)
     .find((t) => /^[A-ZÄÖÜ]/.test(t))
-  if (!noun) return false
+  if (!noun) return /^\s*[a-zäöüß]+en\b/.test(rest) // mit den anderen, mit den beiden
   const w = noun.replace(/[^A-Za-zÄÖÜäöüß]/g, '')
   const entry = lex?.get(w)
   if (entry?.article && entry.de === w && !(entry.plural && fold(entry.plural) === fold(`die ${w}`))) return false
-  return /(en|ern|eln|rn|ln)$/.test(w) || /(os|ys|ls|ts|as)$/.test(w)
+  // Plurals in -s: with a word list every known singular (den Bus) is out already.
+  return /(en|ern|eln|rn|ln)$/.test(w) || (lex ? /s$/ : /(os|ys|ls|ts|as)$/).test(w)
 }
 
 /** Preposition + wrong case article, for the fixed-case prepositions. */
@@ -695,6 +725,8 @@ RULES.push((s) => {
   const toks = s.trim().replace(/[.!?]+$/, '').split(/\s+/)
   if (toks.length < 2 || toks.length > 6) return null
   if (/[?]$/.test(s.trim())) return null
+  // "Warte bitte eine Sekunde!" is a command and needs no subject.
+  if (/!$/.test(s.trim()) || toks.some((t) => ['bitte', 'doch', 'mal'].includes(fold(strip(t))))) return null
   const first = fold(toks[0])
   if (!FINITE.has(first)) return null
   const cands = FINITE.get(first)

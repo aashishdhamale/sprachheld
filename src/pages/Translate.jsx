@@ -11,6 +11,7 @@ import { currentLevel } from '../engine/adaptive.js'
 import { lessonsByLevel } from '../content/index.js'
 import ExerciseRunner from '../ui/ExerciseRunner.jsx'
 import { Empty, Pill, Card } from '../ui/primitives.jsx'
+import { shuffle } from '../lib/text.js'
 
 const SIZE = 8
 
@@ -125,13 +126,4 @@ export default function Translate() {
       </Card>
     </div>
   )
-}
-
-function shuffle(a) {
-  const out = a.slice()
-  for (let i = out.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1))
-    ;[out[i], out[j]] = [out[j], out[i]]
-  }
-  return out
 }

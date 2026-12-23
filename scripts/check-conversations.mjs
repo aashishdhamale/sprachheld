@@ -18,6 +18,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createSession, openSession, respond } from '../src/engine/conversation.js'
+import { buildLexicon } from '../src/engine/lexicon.js'
 import { checkGerman } from '../src/engine/checker.js'
 
 const ROOT = path.resolve(process.cwd(), 'src', 'content')
@@ -43,12 +44,7 @@ async function loadDir(dir) {
 const conversations = await loadDir('conversations')
 const vocab = await loadDir('vocab')
 
-const lexicon = new Map()
-for (const v of vocab) {
-  if (!v.de) continue
-  lexicon.set(v.de, v)
-  lexicon.set(v.de.toLowerCase(), v)
-}
+const lexicon = buildLexicon(vocab)
 
 const problems = []
 let played = 0

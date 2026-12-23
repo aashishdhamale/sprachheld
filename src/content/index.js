@@ -9,6 +9,8 @@
  */
 
 import { levels as LEVELS } from './levels.js'
+import { PACKS } from './packs.js'
+import { buildLexicon } from '../engine/lexicon.js'
 import { modules as MODULES } from './modules.js'
 
 function collect(globbed) {
@@ -55,15 +57,10 @@ export const moduleById = byId(modules)
 export const levelById = byId(levels)
 
 /** Noun lookup for the error checker: "Tisch" -> vocab entry. */
-export const nounLexicon = (() => {
-  const m = new Map()
-  for (const v of vocab) {
-    if (!v.de) continue
-    m.set(v.de, v)
-    m.set(v.de.toLowerCase(), v)
-  }
-  return m
-})()
+export const nounLexicon = buildLexicon(vocab)
+
+/** The topic word packs with their words. */
+export const packs = PACKS.map((p) => ({ ...p, words: vocab.filter((v) => v.pack === p.id) })).filter((p) => p.words.length)
 
 /** Every exercise in the app, flattened, with a back-pointer to its owner. */
 export const allExercises = (() => {

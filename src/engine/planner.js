@@ -12,12 +12,14 @@ import {
   vocabById,
   allExercises,
   exerciseById,
+  packs,
   exercisesByTag,
   exercisesBySkill,
 } from '../content/index.js'
-import { reviewQueue, dueCards, parseCardId } from './srs.js'
+import { reviewQueue, dueCards, parseCardId, cardId } from './srs.js'
 import { weakTags, weakSkills, currentLevel, levelProgress } from './adaptive.js'
 import { dayNumber, todayKey } from '../lib/storage.js'
+import { shuffle } from '../lib/text.js'
 
 /**
  * The next lesson the learner has not finished.
@@ -87,7 +89,21 @@ export function dailyPlan(state) {
     })
   }
 
-  // 3. Targeted practice on the weakest area.
+  // 3. A handful of new words from a topic pack, until today's are done.
+  const words = suggestWords(state)
+  if (words && newWordsToday(state, today) < NEW_WORDS) {
+    items.push({
+      key: 'words',
+      icon: words.pack.icon,
+      title: `${words.words.length} new word${words.words.length === 1 ? '' : 's'}: ${words.pack.title}`,
+      sub: words.words.slice(0, 4).map((w) => w.de).join(', ') + (words.words.length > 4 ? ' …' : ''),
+      minutes: 4,
+      href: `#/vocab?pack=${words.pack.id}`,
+      tone: 'accent',
+    })
+  }
+
+  // 4. Targeted practice on the weakest area.
   const weakT = weakTags(state.tagStats, { limit: 1 })[0]
   const weakS = weakSkills(state.skills, { limit: 1 })[0]
   if (weakT && exercisesByTag(weakT.tag).length >= 4) {
@@ -112,7 +128,7 @@ export function dailyPlan(state) {
     })
   }
 
-  // 4. A conversation — the point of the whole app.
+  // 5. A conversation — the point of the whole app.
   const convo = pickConversation(state, level)
   if (convo) {
     items.push({
@@ -126,7 +142,7 @@ export function dailyPlan(state) {
     })
   }
 
-  // 5. Article trainer — the eternal German problem.
+  // 6. Article trainer — the eternal German problem.
   items.push({
     key: 'articles',
     icon: '🎲',
@@ -139,6 +155,64 @@ export function dailyPlan(state) {
 
   const totalMin = items.reduce((n, i) => n + i.minutes, 0)
   return { items, totalMin, doneToday, level, due }
+}
+
+/* ── New words from the topic packs ──────────────────────────────────────── */
+
+export const NEW_WORDS = 8
+
+const isNewWord = (state, w) => !state.srs?.[cardId.vocab(w.id)] && !state.vocab?.[w.id]?.known
+
+/**
+ * The next new words of one pack. Levels the learner has worked through since
+ * they started come first, in order; anything below their start level comes
+ * last, because they said they know it; nothing above their level unless they
+ * ask for it (`ahead`).
+ */
+export function newWords(state, pack, limit = NEW_WORDS, ahead = false) {
+  const all = ['A1', 'A2', 'B1']
+  const start = Math.max(0, all.indexOf(state.profile?.level))
+  const now = all.indexOf(currentLevel(lessonsByLevel, state.lessons, state.profile?.level))
+  const order = [...all.slice(start, now + 1), ...all.slice(0, start).reverse(), ...(ahead ? all.slice(now + 1) : [])]
+  return pack.words
+    .filter((w) => order.includes(w.level) && isNewWord(state, w))
+    .sort((a, b) => order.indexOf(a.level) - order.indexOf(b.level))
+    .slice(0, limit)
+}
+
+/** The word and three others from its pack that cannot also be right. */
+export function quizOptions(word, pool) {
+  // Two words can share a translation (Laden / Geschäft: "shop") — never offer both.
+  const senses = (w) => w.en.toLowerCase().split(/[,;]\s*/)
+  const mine = senses(word)
+  const others = pool.filter((w) => w.id !== word.id && !senses(w).some((s) => mine.includes(s)))
+  const near = shuffle(others.filter((w) => w.level === word.level))
+  const far = shuffle(others.filter((w) => w.level !== word.level))
+  return shuffle([word, ...[...near, ...far].slice(0, 3)])
+}
+
+/** The pack to continue: one already begun, otherwise the first with new words. */
+export function suggestWords(state) {
+  const open = packs.map((pack) => ({ pack, words: newWords(state, pack) })).filter((p) => p.words.length)
+  if (!open.length) return null
+  // Same level before a half-finished pack: finishing A1 food matters less than A2 verbs.
+  const level = open[0].words[0].level
+  const same = open.filter((p) => p.words[0].level === level)
+  return same.find((p) => p.pack.words.some((w) => w.level === level && !isNewWord(state, w))) || same[0]
+}
+
+/**
+ * How many pack words were met today. One that slipped back to the start counts
+ * as well: on a day with many of those, fewer new words is right.
+ */
+export function newWordsToday(state, today = dayNumber()) {
+  let n = 0
+  for (const p of packs)
+    for (const w of p.words) {
+      const c = state.srs?.[cardId.vocab(w.id)]
+      if (c && c.seen === today && c.reps <= 1) n++
+    }
+  return n
 }
 
 /** A scenario the learner has not done recently, at or just below their level. */

@@ -11,6 +11,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { PACKS } from '../src/content/packs.js'
 
 const ROOT = path.resolve(process.cwd(), 'src', 'content')
 const JSON_OUT = process.argv.includes('--json')
@@ -144,8 +145,10 @@ for (const v of vocab) {
   const w = `${v.__file} [${v.id ?? '?'}]`
   claimId(v.id, w)
   vocabIds.add(v.id)
-  if (v.id && !/^v\.(a1|a2|b1)\.l\d\d\./.test(v.id))
-    err(w, `vocab id must look like v.a1.l01.slug`)
+  if (v.id && !/^v\.(a1|a2|b1)\.(l\d\d|wb)\./.test(v.id))
+    err(w, `vocab id must look like v.a1.l01.slug (lesson) or v.a1.wb.slug (word pack)`)
+  if (v.pack && !PACKS.some((p) => p.id === v.pack)) err(w, `unknown word pack "${v.pack}"`)
+  if (/\.wb\./.test(v.id || '') !== !!v.pack) err(w, 'word pack entries, and only those, have a pack')
   need(v, 'de', w)
   need(v, 'en', w)
   need(v, 'example', w)
@@ -167,7 +170,11 @@ for (const v of vocab) {
   }
   if (v.pos === 'noun' && v.de && /^(der|die|das) /i.test(v.de))
     err(w, `"de" must not include the article — put it in "article"`)
-  if (v.example && v.de && !norm(v.example).includes(norm(v.de).split(' ')[0].slice(0, 4)))
+  // Verbs change shape (sein → bin, anrufen → rufe … an): any listed form will do.
+  const shapes = [v.de.replace(/^sich /, ''), ...Object.values(v.forms || {}), v.praeteritum, v.perfect?.split(' ').pop(), v.plural?.replace(/^die /, '')]
+    .filter(Boolean)
+    .map((x) => norm(x).split(' ')[0].slice(0, 4))
+  if (v.example && v.de && !shapes.some((x) => norm(v.example).includes(x)))
     warn(w, `example does not seem to contain "${v.de}"`)
   if (v.forms) {
     const req = ['ich', 'du', 'er', 'wir', 'ihr', 'sie']
@@ -564,7 +571,7 @@ for (const lv of LEVELS) {
 /* ── Vocabulary coverage ─────────────────────────────────────────────────── */
 
 const usedVocab = new Set(lessons.flatMap((l) => l.vocabIds || []))
-const orphanVocab = vocab.filter((v) => !usedVocab.has(v.id))
+const orphanVocab = vocab.filter((v) => !usedVocab.has(v.id) && !v.pack)
 if (orphanVocab.length)
   warn('vocab', `${orphanVocab.length} words are not taught by any lesson (still in the Vocabulary hub)`)
 
@@ -577,7 +584,7 @@ for (const v of vocab) {
 }
 for (const [k, list] of byWord) {
   if (list.length > 1)
-    warn('vocab', `"${list[0].de}" (${list[0].pos}) is defined ${list.length}× — ${list.map((v) => v.id).join(', ')}`)
+    err('vocab', `"${list[0].de}" (${list[0].pos}) is defined ${list.length}× — ${list.map((v) => v.id).join(', ')}`)
 }
 
 /* ── Report ──────────────────────────────────────────────────────────────── */

@@ -127,7 +127,7 @@ function Page({ route }) {
     case 'freechat':
       return <FreeChat />
     case 'vocab':
-      return <Vocabulary />
+      return <Vocabulary key={route.query.pack || ''} packId={route.query.pack} />
     case 'grammar':
       return <GrammarHub />
     case 'grammarOne':

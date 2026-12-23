@@ -28,7 +28,7 @@ npm run dev      # http://localhost:5173
 | **Conversations** | Branching German dialogues that correct your mistakes as you type, and explain why. |
 | **Article trainer** | `der / die / das`, weighted so the nouns you keep missing come back most often. |
 | **Sentence builder** | Tap words into order until German word order is muscle memory. |
-| **Vocabulary** | Flashcards with audio, plurals, examples, and a spaced-repetition schedule. |
+| **Vocabulary** | 1,184 words with audio, plurals, verb forms and an example each, on a spaced-repetition schedule. 24 topic packs (food, transport, core verbs …) teach the everyday words the lessons don't cover, eight at a time. |
 | **Grammar** | 46 short topics — a brief explanation, then immediate practice. |
 | **Reading / Listening** | Level-appropriate texts (tap any word for its meaning) and audio scenes with adjustable speed. |
 | **Numbers & time** | Zahlen, Uhrzeit, Preise, Datum, Telefonnummern — hear *Viertel vor acht* and type 7:45, or see 3,99 € and write it out. Generated, so it never runs out; adapts as you go. |
@@ -129,7 +129,7 @@ src/
   content/        pure data — no logic, no JSX
     levels.js       A1 / A2 / B1
     modules.js      lesson grouping
-    vocab/          one file per lesson
+    vocab/          one file per lesson, plus the topic packs (wb-*.js)
     grammar/        46 topics
     lessons/        the lessons themselves
     conversations/  branching scenarios
@@ -193,11 +193,11 @@ npm run check      # validate + test + build
 | --- | --- |
 | `test-engine.mjs` | The error checker catches the classic mistakes and stays silent on correct German; grading is forgiving about case, punctuation and umlaut spelling; SRS intervals behave; a conversation can always be driven to its end. |
 | `check-answerable.mjs` | **Every** exercise accepts its own model answer. Catches an `order` exercise whose tokens can't spell the answer, or a `blank` whose answer isn't among its options — bugs where a learner answers perfectly and is told they're wrong. |
-| `check-false-positives.mjs` | Runs the error checker over every German sentence in the content. All of it is correct German, so anything flagged is a false positive. Budget: 1%. It also checks `everyday-german.txt` — ordinary sentences the app does not contain — with no tolerance at all. |
+| `check-false-positives.mjs` | Runs the error checker over every German sentence in the content. All of it is correct German, so anything flagged is a false positive. Budget: 1%. It also checks `everyday-german.txt` — ordinary sentences the app does not contain — with no tolerance at all, and a list of real mistakes, every one of which must be caught. |
 | `check-numbers.mjs` | Number words, ordinals, clock readings, prices and dates are correct German, the parsers accept every sensible format, and 5,000 generated items each accept their own answer. |
 | `check-exams.mjs` | Every mock exam matches its format, every answer key is valid, model texts hit the word range and cover every point, and the checker stays silent on all exam German. |
 | `check-sync.mjs` | Merging two diverged devices loses nothing, double-counts nothing, and settles — merging again, or in the other order, changes nothing. |
-| `check-app.mjs` | Every route really renders, for learners starting at A1, A2 and B1; the chosen start level is honoured everywhere; and "n due" always equals what the review contains. |
+| `check-app.mjs` | Every route really renders, for learners starting at A1, A2 and B1; every link on every page leads somewhere; the chosen start level is honoured everywhere; and "n due" always equals what the review contains. |
 
 `check-false-positives.mjs` matters most. A tutor that marks correct German as wrong destroys
 trust faster than one that misses a mistake, so the checker is written to

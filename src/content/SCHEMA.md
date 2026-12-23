@@ -19,6 +19,7 @@ IDs are globally unique, lowercase, kebab/colon separated, and stable forever
 | Module       | `<level>.<slug>`               | `a1.basics`                |
 | Lesson       | `<level>.l<nn>`                | `a1.l01`                   |
 | Vocab        | `v.<level>.l<nn>.<slug>`       | `v.a1.l08.tisch`           |
+| Word pack    | `v.<level>.wb.<slug>`          | `v.a1.wb.haus`             |
 | Grammar      | `g.<level>.<slug>`             | `g.a1.sein`                |
 | Exercise     | `x.<owner-id>.<n>`             | `x.a1.l01.3`               |
 | Conversation | `c.<level>.<slug>`             | `c.a1.first-meeting`       |
@@ -84,7 +85,25 @@ one lesson — later lessons reuse the existing id rather than defining it again
 Topics: `greetings personal numbers time family countries jobs food shopping home
 routine hobbies weather transport directions restaurant work school health travel
 housing money services social opinion technology environment society education
-career relationships media nature body clothing city emotions`
+career relationships media nature body clothing city emotions animals`, plus
+`everyday things`, `core verbs`, `describing words` and `little words` in the packs.
+
+### Word packs
+
+Everyday words that no lesson introduces live in topic packs, `src/content/vocab/wb-<pack>.js`,
+one word per line. `wordpack.js` expands each line into the entry above, `packs.js` lists the
+packs and their order. A word is defined once in the whole app: never add a pack word that a
+lesson already teaches.
+
+```
+# A1
+der Teppich | die Teppiche | carpet, rug | Der Teppich ist neu. | The carpet is new.
+an·rufen | rufst ruft | hat angerufen | rief an | to call | Ich rufe dich an. | I’ll call you.
+groß | big, tall | Das Haus ist sehr groß. | The house is very big.
+```
+
+Ids are derived from the word, and learners’ progress hangs on them: do not respell a word or
+move it to another level once it is published.
 
 ## Grammar
 
